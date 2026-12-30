@@ -10,7 +10,7 @@ Estas regras se aplicam permanentemente a todas as conversas e alterações nest
 - Manter a estrutura modular em pastas (`css/`, `js/config/`, `js/audio/`, `js/data/`, `js/state/`, `js/systems/`, `js/ui/`, `js/main.js`), preservando a ordem de carregamento dos `<script>` no `index.html` e a compatibilidade com handlers `onclick` inline.
 - Manter formatação limpa e legível para humanos (indentação de 4 espaços, quebras de linha organizadas).
 - **Nunca colocar comentários no código do jogo** (`.html`, `.css`, `.js` — sem `//`, `/* */` ou `<!-- -->`).
-- Não alterar funcionalidades existentes sem solicitação explícita do usuário (por exemplo, manter a lógica atual da relíquia *Coroa do Apostador* intacta).
+- Não alterar funcionalidades ou lógicas existentes do jogo sem solicitação ou aprovação explícita do usuário; caso identifique algo fora do escopo pedido, perguntar antes de modificar.
 
 ## 3. Versionamento Automático (`+0.1`)
 - A cada alteração no **código do jogo** (`.html`, `.css`, `.js`), incrementar `GAME_VERSION` em `js/config/tailwind-config.js` em **`+0.1`** com uma casa decimal (ex.: `v0.3` → `v0.4`, `v0.9` → `v1.0`).
