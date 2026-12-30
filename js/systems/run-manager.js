@@ -79,6 +79,17 @@ function createNewRun(charId) {
         wildJokerActive: false,
         wildJokerCrit: false,
 
+        playerPieces: { rock: 3, paper: 3, scissors: 3 },
+        bossPieces: { rock: 4, paper: 4, scissors: 4 },
+        bossMaxPieces: 4,
+        bossSkipRegen: 1,
+        bossHandRevealTurns: 0,
+        drawStreak: 0,
+        playerPressure: 0,
+        bossPressure: 0,
+        playerLossStreak: 0,
+        bossLossStreak: 0,
+
         playerHistory: [],
         battleLog: [],
         lastClash: null,
@@ -104,13 +115,19 @@ function getBossForFloor(floor) {
     const atkScale = loop === 0 ? 1 : 1 + loop * 0.35;
     const coinScale = loop === 0 ? 1 : 1 + loop * 0.4;
     const bagBonus = getRelicVal('bottomless_bag', 20, 35, 0);
+    const pMax = getPlayerMaxPieces();
+    const highestPlayerMax = Math.max(pMax.rock, pMax.paper, pMax.scissors);
+    const scaledMaxPieces = highestPlayerMax + (base.bonusPieces || 1) + loop * 2;
+    const scaledSkipRegen = (base.skipRegen || 1) + loop;
     return {
         ...base,
         displayFloor: floor,
         displayName: loop > 0 ? `${base.name} (+${loop})` : base.name,
         scaledHp: Math.round(base.baseHp * hpScale),
         scaledAtk: Math.round(base.baseAtk * atkScale),
-        scaledCoins: Math.round(base.baseCoins * coinScale) + bagBonus
+        scaledCoins: Math.round(base.baseCoins * coinScale) + bagBonus,
+        scaledMaxPieces,
+        scaledSkipRegen
     };
 }
 
@@ -122,6 +139,7 @@ function startBossBattle(floor) {
         showToast(`🧪 Frasco Infinito curou +${heal} HP!`, 'emerald');
     }
 
+    const pMax = getPlayerMaxPieces();
     const bossObj = getBossForFloor(floor);
     runState.floor = floor;
     runState.boss = bossObj;
@@ -141,6 +159,25 @@ function startBossBattle(floor) {
     runState.skillUsesLeft = getRelicVal('hero_medallion', 2, 3, 1);
     runState.theaterUsed = false;
     runState.theaterDebuffTurn = false;
+
+    runState.playerPieces = {
+        rock: pMax.rock,
+        paper: pMax.paper,
+        scissors: pMax.scissors
+    };
+    runState.bossMaxPieces = bossObj.scaledMaxPieces;
+    runState.bossSkipRegen = bossObj.scaledSkipRegen;
+    runState.bossPieces = {
+        rock: bossObj.scaledMaxPieces,
+        paper: bossObj.scaledMaxPieces,
+        scissors: bossObj.scaledMaxPieces
+    };
+    runState.bossHandRevealTurns = 0;
+    runState.drawStreak = 0;
+    runState.playerPressure = 0;
+    runState.bossPressure = 0;
+    runState.playerLossStreak = 0;
+    runState.bossLossStreak = 0;
 
     runState.petrifiedHand = false;
     runState.cursedMove = null;

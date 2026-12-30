@@ -16,9 +16,10 @@ const defaultSave = {
         wallet: 0,
         crit: 0,
         drawMastery: 0,
-        foresight: 0,
+        pressure: 0,
         vampirism: 0,
         greed: 0,
+        pieceCap: 0,
         deckCap: 0,
         relicCap: 0
     }
@@ -33,6 +34,11 @@ function loadSave() {
             localStorage.getItem('jokenpo_roguelike_save_v4');
         if (!raw) return JSON.parse(JSON.stringify(defaultSave));
         const parsed = JSON.parse(raw);
+        const rawUpgrades = { ...(parsed.upgrades || {}) };
+        if (typeof rawUpgrades.foresight === 'number' && rawUpgrades.pressure === undefined) {
+            rawUpgrades.pressure = Math.min(8, rawUpgrades.foresight);
+        }
+        delete rawUpgrades.foresight;
         return {
             ...defaultSave,
             ...parsed,
@@ -40,7 +46,7 @@ function loadSave() {
                 ? parsed.discoveredCards
                 : [],
             starterCards: Array.isArray(parsed.starterCards) ? parsed.starterCards : [],
-            upgrades: { ...defaultSave.upgrades, ...(parsed.upgrades || {}) }
+            upgrades: { ...defaultSave.upgrades, ...rawUpgrades }
         };
     } catch (e) {
         return JSON.parse(JSON.stringify(defaultSave));
@@ -61,6 +67,9 @@ function markCardDiscovered(cardId) {
     }
 }
 
+function getBaseMaxPieces() {
+    return 3 + (saveData.upgrades.pieceCap || 0);
+}
 function getMaxDeckSize() {
     return 7 + (saveData.upgrades.deckCap || 0);
 }

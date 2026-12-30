@@ -60,16 +60,16 @@ const UPGRADE_DEFS = [
         getNextText: l => `${(l + 1) * 3} Dano / +${(l + 1) * 2} HP`
     },
     {
-        id: 'foresight',
-        name: 'Olho da Previsão',
-        subtitle: 'Intuição Tática',
-        icon: '👁️',
+        id: 'pressure',
+        name: 'Pressão',
+        subtitle: 'Pressão no Inimigo',
+        icon: '🔥',
         maxLevel: 8,
         baseCost: 40,
         costScale: 1.55,
-        desc: 'Chance por turno de receber uma dica sobre a jogada do Boss.',
-        getEffectText: l => `${l * 8}% / turno`,
-        getNextText: l => `${(l + 1) * 8}% / turno`
+        desc: 'Faz a barra de Pressão do Boss subir mais rápido em derrotas seguidas dele.',
+        getEffectText: l => `${25 + l * 4}% / perda seg.`,
+        getNextText: l => `${25 + (l + 1) * 4}% / perda seg.`
     },
     {
         id: 'vampirism',
@@ -94,6 +94,18 @@ const UPGRADE_DEFS = [
         desc: 'Aumenta os Fragmentos ganhos ao finalizar runs.',
         getEffectText: l => `+${l * 15}% Frag.`,
         getNextText: l => `+${(l + 1) * 15}% Frag.`
+    },
+    {
+        id: 'pieceCap',
+        name: 'Arsenal de Peças',
+        subtitle: 'Máximo de Peças',
+        icon: '✋',
+        maxLevel: 5,
+        baseCost: 40,
+        costScale: 1.55,
+        desc: 'Aumenta sua quantidade máxima de Pedras, Papéis e Tesouras por luta (3 até 8).',
+        getEffectText: l => `${3 + l} de cada`,
+        getNextText: l => `${4 + l} de cada`
     },
     {
         id: 'deckCap',

@@ -239,5 +239,37 @@ const RELIC_POOL = [
         price: 60,
         desc: '+25% de Fragmentos extras no fim da run.',
         descUpgraded: '+40% de Fragmentos extras no fim da run.'
+    },
+    {
+        id: 'recharge_sigil',
+        name: 'Selo da Recarga',
+        icon: '♻️',
+        price: 62,
+        desc: 'Aumenta a regeneração de peças em +1 (+2 de cada ao pular turno).',
+        descUpgraded: 'Aumenta a regeneração de peças em +2 (+3 de cada ao pular turno).'
+    },
+    {
+        id: 'master_seal',
+        name: 'Selo da Maestria',
+        icon: '🎖️',
+        price: 58,
+        desc: 'Aumenta a quantidade máxima de peças em +1 para uma peça escolhida.',
+        descUpgraded: 'Aumenta a quantidade máxima de peças em +2 para uma peça escolhida.'
+    },
+    {
+        id: 'oppressor_drum',
+        name: 'Tambor Opressor',
+        icon: '🥁',
+        price: 64,
+        desc: 'Aumenta a Pressão do Boss em +25% a cada sequência de 3 derrotas dele.',
+        descUpgraded: 'Aumenta a Pressão do Boss em +40% a cada sequência de 3 derrotas dele.'
+    },
+    {
+        id: 'serenity_incense',
+        name: 'Incenso da Serenidade',
+        icon: '🪷',
+        price: 56,
+        desc: 'Diminui em 40% o seu ganho de Pressão ao perder rodadas seguidas.',
+        descUpgraded: 'Diminui em 65% o seu ganho de Pressão ao perder rodadas seguidas.'
     }
 ];

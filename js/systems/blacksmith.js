@@ -128,17 +128,17 @@ function renderBlacksmithContent() {
                                 r.upgraded
                                     ? `
                                           <div class="text-xs text-amber-200">
-                                              ${r.descUpgraded}
+                                              ${getRelicDesc(r, true)}
                                           </div>
                                       `
                                     : `
                                           <div class="text-[11px] text-slate-400 line-through">
-                                              ${r.desc}
+                                              ${getRelicDesc(r, false)}
                                           </div>
                                           <div
                                               class="text-xs text-emerald-300 font-semibold mt-0.5"
                                           >
-                                              ✨ +1: ${r.descUpgraded}
+                                              ✨ +1: ${getRelicDesc(r, true)}
                                           </div>
                                       `
                             }

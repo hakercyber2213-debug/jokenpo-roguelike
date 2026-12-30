@@ -1,3 +1,47 @@
+function chooseBossTurnMove() {
+    if (runState.bossForcedMove) return runState.bossForcedMove;
+    const bp = runState.bossPieces;
+    const available = MOVE_LIST.filter(k => bp[k] > 0);
+    if (available.length === 0) return 'skip';
+
+    if (!runState.bossStunned) {
+        const totalLeft = bp.rock + bp.paper + bp.scissors;
+        let skipChance = 0;
+        if (totalLeft <= 2) skipChance = 0.45;
+        else if (available.length === 1 && totalLeft <= 3) skipChance = 0.35;
+        else if (available.length === 2 && totalLeft <= 4) skipChance = 0.2;
+        if (skipChance > 0 && Math.random() < skipChance) return 'skip';
+    }
+
+    const ctx = {
+        playerHistory: runState.playerHistory,
+        turnNumber: runState.turnNumber,
+        bossFury: runState.bossFury,
+        randomForced: runState.bossRandomTurns > 0,
+        bluffActive: runState.bluffTurns > 0
+    };
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const pick = runState.boss.chooseMove(ctx);
+        if (available.includes(pick)) return pick;
+    }
+    return available[Math.floor(Math.random() * available.length)];
+}
+
+function applyBossMaxPressureReveal() {
+    if (runState.bossPressure >= 100) {
+        runState.exactReveal = true;
+        if (runState.nextBossMove === 'skip') {
+            runState.foresightHint =
+                '🔥 PRESSÃO 100%: O Boss vai PULAR RODADA para recarregar!';
+        } else {
+            const m = MOVES[runState.nextBossMove];
+            runState.foresightHint = `🔥 PRESSÃO 100%: Boss jogará ${m.emoji} ${m.name.toUpperCase()}!`;
+        }
+        return true;
+    }
+    return false;
+}
+
 function prepareNextTurn(tickBossSkill = true) {
     runState.exactReveal = false;
     runState.foresightHint = null;
@@ -11,23 +55,17 @@ function prepareNextTurn(tickBossSkill = true) {
         }
     }
 
-    if (runState.bossForcedMove) {
-        runState.nextBossMove = runState.bossForcedMove;
-    } else {
-        runState.nextBossMove = runState.boss.chooseMove({
-            playerHistory: runState.playerHistory,
-            turnNumber: runState.turnNumber,
-            bossFury: runState.bossFury,
-            randomForced: runState.bossRandomTurns > 0,
-            bluffActive: runState.bluffTurns > 0
-        });
-    }
+    runState.nextBossMove = chooseBossTurnMove();
 
-    const foresightChance =
-        saveData.upgrades.foresight * 0.08 + getRelicVal('third_eye', 0.15, 0.28, 0);
-    if (foresightChance > 0 && Math.random() < foresightChance) {
-        const actual = runState.nextBossMove;
-        runState.foresightHint = `👁️ Intuição: Alta chance do Boss jogar ${MOVES[actual].emoji} ${MOVES[actual].name}!`;
+    if (!applyBossMaxPressureReveal()) {
+        const thirdEyeChance = getRelicVal('third_eye', 0.15, 0.28, 0);
+        if (thirdEyeChance > 0 && Math.random() < thirdEyeChance) {
+            const actual = runState.nextBossMove;
+            runState.foresightHint =
+                actual === 'skip'
+                    ? '👁️ Intuição: Alta chance do Boss PULAR RODADA!'
+                    : `👁️ Intuição: Alta chance do Boss jogar ${MOVES[actual].emoji} ${MOVES[actual].name}!`;
+        }
     }
 }
 
@@ -79,8 +117,12 @@ function useCharacterSkill() {
         runState.bossHp = Math.max(0, runState.bossHp - dmg);
         runState.totalDamageDealt += dmg;
         runState.exactReveal = true;
-        const m = MOVES[runState.nextBossMove];
-        runState.foresightHint = `🎯 TIRO CERTEIRO: Boss jogará ${m.emoji} ${m.name.toUpperCase()}!`;
+        if (runState.nextBossMove === 'skip') {
+            runState.foresightHint = '🎯 TIRO CERTEIRO: Boss vai PULAR RODADA!';
+        } else {
+            const m = MOVES[runState.nextBossMove];
+            runState.foresightHint = `🎯 TIRO CERTEIRO: Boss jogará ${m.emoji} ${m.name.toUpperCase()}!`;
+        }
         SoundFX.crit();
         triggerScreenShake();
         spawnFloatingText('boss-avatar-box', `-${dmg} 🎯`, 'text-amber-300 text-xl');

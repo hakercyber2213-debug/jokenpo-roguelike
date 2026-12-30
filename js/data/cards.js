@@ -328,5 +328,71 @@ const CARD_DEFS = [
         desc: 'Adiciona 2 novas cartas mágicas aleatórias ao seu baralho.',
         descUpgraded: 'Adiciona 3 novas cartas mágicas aleatórias ao seu baralho.',
         color: 'border-cyan-400/60 bg-cyan-950/40'
+    },
+    {
+        id: 'piece_recharge_one',
+        name: 'Recarga Focada',
+        icon: '🔋',
+        rarity: 'Comum',
+        price: 18,
+        fragPrice: 26,
+        desc: 'Recarrega +1 unidade para uma peça à sua escolha (até o limite).',
+        descUpgraded: 'Recarrega +2 unidades para uma peça à sua escolha (até o limite).',
+        color: 'border-emerald-400/60 bg-emerald-950/40'
+    },
+    {
+        id: 'piece_recharge_all',
+        name: 'Arsenal Completo',
+        icon: '🧰',
+        rarity: 'Raro',
+        price: 30,
+        fragPrice: 48,
+        desc: 'Recarrega +1 unidade para todas as suas peças (até o limite).',
+        descUpgraded: 'Recarrega +2 unidades para todas as suas peças (até o limite).',
+        color: 'border-teal-400/60 bg-teal-950/40'
+    },
+    {
+        id: 'piece_steal',
+        name: 'Mão Ligeira',
+        icon: '🧤',
+        rarity: 'Raro',
+        price: 32,
+        fragPrice: 52,
+        desc: 'Rouba 1 unidade de uma peça escolhida do Boss (até seu limite).',
+        descUpgraded: 'Rouba até 2 unidades de uma peça escolhida do Boss (até seu limite).',
+        color: 'border-amber-400/60 bg-amber-950/40'
+    },
+    {
+        id: 'boss_hand_spy',
+        name: 'Leitura de Mão',
+        icon: '🖐️',
+        rarity: 'Comum',
+        price: 18,
+        fragPrice: 25,
+        desc: 'Revela quantas peças de cada tipo o Boss tem nesta rodada.',
+        descUpgraded: 'Revela quantas peças de cada tipo o Boss tem por 3 rodadas.',
+        color: 'border-cyan-400/60 bg-cyan-950/40'
+    },
+    {
+        id: 'insult',
+        name: 'Xingamento',
+        icon: '🤬',
+        rarity: 'Comum',
+        price: 20,
+        fragPrice: 28,
+        desc: 'Aumenta a barra de Pressão do Boss em +35%.',
+        descUpgraded: 'Aumenta a barra de Pressão do Boss em +55%.',
+        color: 'border-rose-500/60 bg-rose-950/40'
+    },
+    {
+        id: 'calmante',
+        name: 'Calmante',
+        icon: '🍵',
+        rarity: 'Comum',
+        price: 18,
+        fragPrice: 26,
+        desc: 'Diminui a sua barra de Pressão em -40%.',
+        descUpgraded: 'Diminui a sua barra de Pressão em -70%.',
+        color: 'border-sky-400/60 bg-sky-950/40'
     }
 ];

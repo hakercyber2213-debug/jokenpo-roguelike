@@ -23,7 +23,8 @@ window.addEventListener('keydown', e => {
         'discard-card-modal',
         'discard-relic-modal',
         'blacksmith-modal',
-        'talk-modal'
+        'talk-modal',
+        'piece-choice-modal'
     ];
     if (
         modalIds.some(id => {

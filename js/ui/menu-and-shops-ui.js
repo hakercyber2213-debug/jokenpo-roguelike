@@ -26,7 +26,7 @@ function renderMenu(anim = '') {
                 <div
                     class="inline-block px-3 py-1 rounded-full bg-purple-500/20 border border-purple-400/40 text-purple-300 text-[11px] font-bold tracking-widest uppercase mb-3"
                 >
-                    5 Heróis • 30 Cartas (+1) • 30 Relíquias (+1)
+                    ${CHARACTERS.length} Heróis • ${CARD_DEFS.length} Cartas (+1) • ${RELIC_POOL.length} Relíquias (+1)
                 </div>
                 <h1
                     class="font-display text-3xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-purple-300 to-cyan-300 mb-1"
@@ -327,9 +327,11 @@ function renderCharSelect(anim = '') {
                 Escolha seu Personagem
             </h2>
             <p class="text-xs text-slate-400 mb-4">
-                Cartas iniciais equipadas:
+                Peças por luta:
+                <strong class="text-emerald-300">${getBaseMaxPieces()} de cada</strong>
+                • Cartas iniciais:
                 <strong class="text-cyan-300">${saveData.starterCards.length}/3</strong>
-                • Limite Baralho:
+                • Baralho:
                 <strong class="text-purple-300">${getMaxDeckSize()}</strong>
                 • Relíquias:
                 <strong class="text-amber-300">${getMaxRelicSize()}</strong>

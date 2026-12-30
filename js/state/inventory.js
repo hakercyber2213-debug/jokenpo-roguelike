@@ -38,11 +38,33 @@ function getMerchantDiscount() {
     return getRelicVal('merchant_ring', 0.75, 0.65, 1.0);
 }
 
+function getPlayerMaxPieces() {
+    const base = getBaseMaxPieces();
+    const max = { rock: base, paper: base, scissors: base };
+    if (runState && Array.isArray(runState.relics)) {
+        runState.relics.forEach(r => {
+            if (r.id === 'master_seal' && r.chosenMove && max[r.chosenMove] !== undefined) {
+                max[r.chosenMove] += r.upgraded ? 2 : 1;
+            }
+        });
+    }
+    return max;
+}
+
+function getPlayerSkipRegen() {
+    return 1 + getRelicVal('recharge_sigil', 1, 2, 0);
+}
+
 function getCardDesc(c) {
     return c.upgraded ? c.descUpgraded : c.desc;
 }
-function getRelicDesc(r) {
-    return r.upgraded ? r.descUpgraded : r.desc;
+function getRelicDesc(r, forceUpgraded = null) {
+    const isUp = forceUpgraded !== null ? forceUpgraded : !!r.upgraded;
+    if (r.id === 'master_seal' && r.chosenMove && MOVES[r.chosenMove]) {
+        const mv = MOVES[r.chosenMove];
+        return `Aumenta a quantidade máxima de ${mv.emoji} ${mv.name} em +${isUp ? 2 : 1}.`;
+    }
+    return isUp ? r.descUpgraded : r.desc;
 }
 
 function addCardsToRun(newCards) {
@@ -136,15 +158,108 @@ function discardCardFromOverflow(uid) {
     }
 }
 
+let activePieceChoice = null;
+
+function openPieceChoiceModal(config) {
+    activePieceChoice = config;
+    document.getElementById('piece-choice-title').textContent =
+        config.title || 'Escolha uma Peça';
+    document.getElementById('piece-choice-subtitle').textContent = config.subtitle || '';
+    const cancelBtn = document.getElementById('piece-choice-cancel');
+    if (config.allowCancel) cancelBtn.classList.remove('hidden');
+    else cancelBtn.classList.add('hidden');
+
+    document.getElementById('piece-choice-body').innerHTML = MOVE_LIST.map(mKey => {
+        const m = MOVES[mKey];
+        const note = config.getButtonNote ? config.getButtonNote(mKey) : '';
+        const style =
+            mKey === 'rock'
+                ? 'from-amber-600/30 to-amber-900/40 border-amber-500/60 hover:border-amber-300'
+                : mKey === 'paper'
+                  ? 'from-cyan-600/30 to-cyan-900/40 border-cyan-500/60 hover:border-cyan-300'
+                  : 'from-rose-600/30 to-rose-900/40 border-rose-500/60 hover:border-rose-300';
+        return `
+            <button
+                onclick="selectPieceChoice('${mKey}')"
+                class="btn-arcade py-3.5 px-2 rounded-2xl bg-gradient-to-b ${style} border-2 flex flex-col items-center justify-center gap-1 shadow"
+            >
+                <span class="text-3xl">${m.emoji}</span>
+                <span class="font-extrabold text-xs sm:text-sm text-white">${m.name}</span>
+                ${note ? `<span class="text-[10px] font-bold text-slate-300 text-center leading-tight">${note}</span>` : ''}
+            </button>
+        `;
+    }).join('');
+
+    const modal = document.getElementById('piece-choice-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closePieceChoiceModal() {
+    const modal = document.getElementById('piece-choice-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+function selectPieceChoice(moveKey) {
+    if (!activePieceChoice || !MOVES[moveKey]) return;
+    const cb = activePieceChoice.onPick;
+    activePieceChoice = null;
+    SoundFX.click();
+    closePieceChoiceModal();
+    if (cb) cb(moveKey);
+}
+
+function cancelPieceChoice() {
+    const cb = activePieceChoice && activePieceChoice.onCancel;
+    activePieceChoice = null;
+    SoundFX.click();
+    closePieceChoiceModal();
+    if (cb) cb();
+}
+
+function finalizeAddRelic(relicObj) {
+    runState.relics.push(relicObj);
+    if (currentScreen === 'combat' && relicObj.id === 'master_seal' && relicObj.chosenMove) {
+        const bonus = relicObj.upgraded ? 2 : 1;
+        runState.playerPieces[relicObj.chosenMove] += bonus;
+    }
+    checkRelicOverflow();
+}
+
 function addRelicToRun(newRelic) {
     if (!runState || !newRelic) return;
-    runState.relics.push({
+    const relicObj = {
         ...newRelic,
         uid: newRelic.uid || generateUid(),
         upgraded: !!newRelic.upgraded,
         isNew: true
-    });
-    checkRelicOverflow();
+    };
+    if (relicObj.id === 'master_seal' && !relicObj.chosenMove) {
+        const pMax = getPlayerMaxPieces();
+        const bonus = relicObj.upgraded ? 2 : 1;
+        openPieceChoiceModal({
+            title: `${relicObj.icon} ${relicObj.name}`,
+            subtitle: `Escolha qual peça receberá +${bonus} na quantidade máxima:`,
+            allowCancel: false,
+            getButtonNote: mKey => `Máx: ${pMax[mKey]} → ${pMax[mKey] + bonus}`,
+            onPick: mKey => {
+                relicObj.chosenMove = mKey;
+                if (runState.chest && runState.chest.pickedReward) {
+                    runState.chest.pickedReward.desc = getRelicDesc(relicObj);
+                }
+                showToast(
+                    `🎖️ ${MOVES[mKey].emoji} ${MOVES[mKey].name} ganhou +${bonus} no limite máximo!`,
+                    'amber'
+                );
+                finalizeAddRelic(relicObj);
+                if (currentScreen === 'combat') updateCombatDOM(false);
+                else render(true);
+            }
+        });
+        return;
+    }
+    finalizeAddRelic(relicObj);
 }
 
 function checkRelicOverflow() {

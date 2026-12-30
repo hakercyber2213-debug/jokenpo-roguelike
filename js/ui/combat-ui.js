@@ -91,11 +91,30 @@ function renderCombatShell(anim = '') {
                     </div>
 
                     <div
+                        class="w-full h-3.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700/90 relative"
+                        title="Pressão do Boss: em 100%, você vê a próxima jogada dele com 100% de certeza!"
+                    >
+                        <div
+                            id="boss-pressure-fill"
+                            class="hp-fill absolute inset-y-0 left-0 bg-gradient-to-r from-amber-500 via-orange-500 to-yellow-300"
+                            style="width:0%"
+                        ></div>
+                        <div
+                            id="boss-pressure-text"
+                            class="absolute inset-0 flex items-center justify-center text-[8px] sm:text-[9px] font-extrabold text-white drop-shadow"
+                        ></div>
+                    </div>
+
+                    <div
                         class="flex flex-wrap items-center gap-1 text-[9px] sm:text-[10px] min-w-0"
                     >
                         <span
                             id="cmb-boss-coins"
                             class="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/30 text-amber-300 font-bold shrink-0"
+                        ></span>
+                        <span
+                            id="cmb-boss-pieces"
+                            class="px-1.5 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-400 font-bold shrink-0"
                         ></span>
                         <span
                             id="cmb-boss-passive"
@@ -176,6 +195,21 @@ function renderCombatShell(anim = '') {
                     </div>
 
                     <div
+                        class="w-full h-3.5 bg-slate-950 rounded-full overflow-hidden border border-slate-700/90 relative"
+                        title="Sua Pressão: em 100%, o Boss lê sua próxima jogada com 100% de certeza!"
+                    >
+                        <div
+                            id="player-pressure-fill"
+                            class="hp-fill absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-rose-500"
+                            style="width:0%"
+                        ></div>
+                        <div
+                            id="player-pressure-text"
+                            class="absolute inset-0 flex items-center justify-center text-[8px] sm:text-[9px] font-extrabold text-white drop-shadow"
+                        ></div>
+                    </div>
+
+                    <div
                         class="flex flex-wrap items-center justify-end gap-1 text-[9px] sm:text-[10px] min-w-0"
                     >
                         <span
@@ -224,6 +258,14 @@ function renderCombatShell(anim = '') {
                 class="bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 sm:p-3.5 flex flex-col items-center gap-1.5 overflow-hidden"
             >
                 <div
+                    id="cmb-draw-power"
+                    class="hidden w-full text-center px-2.5 py-1 rounded-xl bg-amber-950/80 border border-amber-400/60 text-amber-200 text-[11px] sm:text-xs font-extrabold"
+                ></div>
+                <div
+                    id="cmb-player-pressure-alert"
+                    class="hidden w-full text-center px-2.5 py-1.5 rounded-xl bg-rose-950/90 border-2 border-rose-500/80 text-rose-200 text-xs font-extrabold glow-crimson"
+                ></div>
+                <div
                     id="cmb-foresight"
                     class="hidden w-full text-center px-2.5 py-1.5 rounded-xl bg-cyan-950/85 border border-cyan-400/50 text-cyan-200 text-xs font-bold"
                 ></div>
@@ -240,7 +282,7 @@ function renderCombatShell(anim = '') {
             </div>
 
             <div
-                class="bg-panel/95 border border-slate-800 rounded-2xl p-2.5 sm:p-3.5 flex flex-col gap-2.5"
+                class="bg-panel/95 border border-slate-800 rounded-2xl p-2.5 sm:p-3.5 flex flex-col gap-2"
             >
                 <div
                     class="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-1.5"
@@ -272,10 +314,14 @@ function renderCombatShell(anim = '') {
                     ></span>
                 </div>
 
-                <div id="cmb-action-row" class="grid grid-cols-4 gap-2"></div>
+                <div id="cmb-action-row" class="flex flex-col gap-2"></div>
             </div>
         </div>
     `;
+}
+
+function getActionEmoji(act) {
+    return act === 'skip' ? '⏭️' : MOVES[act].emoji;
 }
 
 function updateCombatDOM(playClashAnim = false) {
@@ -312,7 +358,24 @@ function updateCombatDOM(playClashAnim = false) {
     document.getElementById('boss-hp-text').textContent =
         `${runState.bossHp}/${runState.bossMaxHp}`;
 
+    const bpPct = Math.max(0, Math.min(100, runState.bossPressure));
+    document.getElementById('boss-pressure-fill').style.width = `${bpPct}%`;
+    document.getElementById('boss-pressure-text').textContent =
+        bpPct >= 100 ? '🔥 PRESSÃO 100%!' : `🔥 Pressão ${bpPct}%`;
+
     document.getElementById('cmb-boss-coins').textContent = `🪙 ${runState.bossCoins}`;
+    const piecesEl = document.getElementById('cmb-boss-pieces');
+    if (runState.bossHandRevealTurns > 0) {
+        const bp = runState.bossPieces;
+        piecesEl.textContent = `🖐️ 🪨${bp.rock} 📜${bp.paper} ✂️${bp.scissors}`;
+        piecesEl.className =
+            'px-1.5 py-0.5 rounded-md bg-emerald-950/80 border border-emerald-400/60 text-emerald-200 font-extrabold shrink-0';
+    } else {
+        piecesEl.textContent = '🖐️ 🪨? 📜? ✂️?';
+        piecesEl.className =
+            'px-1.5 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-400 font-bold shrink-0';
+    }
+
     const passEl = document.getElementById('cmb-boss-passive');
     if (runState.bossPassiveRevealed) {
         passEl.textContent = `🔍 ${b.passiveName}: ${b.passiveDesc}`;
@@ -338,6 +401,16 @@ function updateCombatDOM(playClashAnim = false) {
     document.getElementById('cmb-boss-taunt').textContent = `"${runState.currentTaunt}"`;
 
     const field = [];
+    if (runState.drawStreak > 0) {
+        field.push(`
+            <span
+                title="Poder Acumulado por Empates Seguidos"
+                class="px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400 text-[8px] sm:text-[9px] font-black text-amber-200 whitespace-nowrap"
+            >
+                ⚡ ${getDrawPowerMult().toFixed(1)}x
+            </span>
+        `);
+    }
     if (runState.rulesInverted)
         field.push(
             '<span title="Regras Invertidas" class="px-1 py-0.5 rounded bg-violet-600/30 border border-violet-400 text-[8px] font-bold text-violet-200">🪞 INV</span>'
@@ -408,6 +481,11 @@ function updateCombatDOM(playClashAnim = false) {
     document.getElementById('player-hp-trail').style.width = `${pPct}%`;
     document.getElementById('player-hp-text').textContent =
         `${runState.playerHp}/${runState.playerMaxHp}`;
+
+    const ppPct = Math.max(0, Math.min(100, runState.playerPressure));
+    document.getElementById('player-pressure-fill').style.width = `${ppPct}%`;
+    document.getElementById('player-pressure-text').textContent =
+        ppPct >= 100 ? '⚠️ PRESSÃO 100%!' : `😰 Pressão ${ppPct}%`;
 
     document.getElementById('player-coins-badge').textContent = `🪙 ${runState.coins}`;
     const debtEl = document.getElementById('cmb-debt-badge');
@@ -519,6 +597,23 @@ function updateCombatDOM(playClashAnim = false) {
             ? `${runState.character.skillIcon} Esp.(${runState.skillUsesLeft})`
             : '✓ Usada';
 
+    const dpEl = document.getElementById('cmb-draw-power');
+    if (runState.drawStreak > 0) {
+        dpEl.textContent = `⚡ Poder Acumulado de Empate: ${getDrawPowerMult().toFixed(1)}x de dano para o próximo vencedor!`;
+        dpEl.classList.remove('hidden');
+    } else {
+        dpEl.classList.add('hidden');
+    }
+
+    const alertEl = document.getElementById('cmb-player-pressure-alert');
+    if (runState.playerPressure >= 100) {
+        alertEl.textContent =
+            '⚠️ SUA PRESSÃO ESTÁ EM 100%: O Boss lerá e counterará sua jogada neste turno!';
+        alertEl.classList.remove('hidden');
+    } else {
+        alertEl.classList.add('hidden');
+    }
+
     const fEl = document.getElementById('cmb-foresight');
     if (runState.foresightHint) {
         fEl.textContent = runState.foresightHint;
@@ -534,7 +629,7 @@ function updateCombatDOM(playClashAnim = false) {
         stage.innerHTML = `
             <div class="text-center py-3">
                 <div class="text-xs sm:text-sm font-display font-bold text-slate-200">
-                    Escolha Pedra, Papel, Tesoura ou abra o Baralho!
+                    Escolha uma peça, Pule a rodada para recarregar ou abra o Baralho!
                 </div>
             </div>
         `;
@@ -562,7 +657,7 @@ function updateCombatDOM(playClashAnim = false) {
                           <span
                               class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[11px] ${bc}"
                           >
-                              ${MOVES[i.p].emoji}${MOVES[i.b].emoji}
+                              ${getActionEmoji(i.p)}${getActionEmoji(i.b)}
                           </span>
                       `;
                   })
@@ -574,26 +669,41 @@ function updateCombatDOM(playClashAnim = false) {
     else if (runState.bossCoins <= 0) noteEl.textContent = 'Boss sem moedas!';
     else noteEl.textContent = '';
 
+    const pMax = getPlayerMaxPieces();
     const moveBtns = MOVE_LIST.map(mKey => {
         const effKey = runState.petrifiedHand ? 'rock' : mKey;
         const m = MOVES[effKey];
+        const left = runState.playerPieces[effKey];
+        const maxCap = pMax[effKey];
         const isCursed = !runState.petrifiedHand && runState.cursedMove === mKey;
+        const isEmpty = left <= 0;
         const style =
             effKey === 'rock'
                 ? 'from-amber-600/30 to-amber-900/40 border-amber-500/50'
                 : effKey === 'paper'
                   ? 'from-cyan-600/30 to-cyan-900/40 border-cyan-500/50'
                   : 'from-rose-600/30 to-rose-900/40 border-rose-500/50';
+        const pillColor =
+            left <= 0
+                ? 'bg-rose-600 text-white'
+                : left === 1
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-slate-900/95 text-emerald-300 border border-slate-600';
         return `
             <button
                 onclick="handlePlayerMove('${mKey}')"
-                ${isCursed || runState.isAnimating ? 'disabled' : ''}
-                class="btn-arcade relative py-3 px-1 rounded-2xl bg-gradient-to-b border-2 flex flex-col items-center justify-center gap-0.5 shadow ${isCursed ? 'cursed-btn' : style}"
+                ${isCursed || isEmpty || runState.isAnimating ? 'disabled' : ''}
+                class="btn-arcade relative py-2.5 px-1 rounded-2xl bg-gradient-to-b border-2 flex flex-col items-center justify-center gap-0.5 shadow ${isCursed ? 'cursed-btn' : style}"
             >
                 <span
                     class="hidden sm:inline absolute top-1 left-1.5 text-[9px] font-bold text-slate-400/80"
                 >
                     [${MOVES[mKey].key}]
+                </span>
+                <span
+                    class="absolute -top-1.5 -right-1.5 min-w-[28px] h-5 px-1.5 rounded-full ${pillColor} text-[10px] font-black flex items-center justify-center shadow"
+                >
+                    ${left}/${maxCap}
                 </span>
                 <span class="text-2xl sm:text-3xl">${isCursed ? '🔒' : m.emoji}</span>
                 <span class="font-extrabold text-[11px] sm:text-xs text-white">
@@ -603,23 +713,52 @@ function updateCombatDOM(playClashAnim = false) {
         `;
     }).join('');
 
+    const skipRegen = getPlayerSkipRegen();
+    const skipBtn = `
+        <button
+            onclick="handlePlayerSkip()"
+            ${runState.isAnimating ? 'disabled' : ''}
+            class="btn-arcade relative py-2.5 px-2 rounded-2xl bg-gradient-to-b from-slate-700/60 to-slate-900/80 border-2 border-teal-400/60 flex items-center justify-center gap-2 shadow"
+        >
+            <span class="text-xl sm:text-2xl">⏭️</span>
+            <div class="text-left leading-tight">
+                <div class="font-extrabold text-[11px] sm:text-xs text-teal-200">
+                    Pular Rodada
+                </div>
+                <div class="text-[9px] sm:text-[10px] text-slate-300 font-semibold">
+                    +${skipRegen} de cada peça
+                </div>
+            </div>
+        </button>
+    `;
+
     const deckBtn = `
         <button
             onclick="openDeckModal()"
             ${runState.isAnimating ? 'disabled' : ''}
-            class="btn-arcade relative py-3 px-1 rounded-2xl bg-gradient-to-b from-purple-600/35 to-indigo-900/50 border-2 border-purple-400/70 flex flex-col items-center justify-center gap-0.5 shadow glow-purple"
+            class="btn-arcade relative py-2.5 px-2 rounded-2xl bg-gradient-to-b from-purple-600/35 to-indigo-900/50 border-2 border-purple-400/70 flex items-center justify-center gap-2 shadow glow-purple"
         >
             <span
-                class="absolute -top-1.5 -right-1.5 min-w-[26px] h-5 px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black flex items-center justify-center shadow"
+                class="absolute -top-1.5 -right-1.5 min-w-[28px] h-5 px-1.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center shadow"
             >
                 ${runState.cards.length}/${getMaxDeckSize()}
             </span>
-            <span class="text-2xl sm:text-3xl">🃏</span>
-            <span class="font-extrabold text-[11px] sm:text-xs text-purple-200">Baralho</span>
+            <span class="text-xl sm:text-2xl">🃏</span>
+            <div class="text-left leading-tight">
+                <div class="font-extrabold text-[11px] sm:text-xs text-purple-200">
+                    Baralho Mágico
+                </div>
+                <div class="text-[9px] sm:text-[10px] text-purple-300/80 font-semibold">
+                    Usar carta
+                </div>
+            </div>
         </button>
     `;
 
-    document.getElementById('cmb-action-row').innerHTML = moveBtns + deckBtn;
+    document.getElementById('cmb-action-row').innerHTML = `
+        <div class="grid grid-cols-3 gap-2">${moveBtns}</div>
+        <div class="grid grid-cols-2 gap-2">${skipBtn}${deckBtn}</div>
+    `;
 }
 
 function buildClashStageHTML(c) {
@@ -637,10 +776,10 @@ function buildClashStageHTML(c) {
         bAnim = '',
         centerFx = '';
     let pInner = `
-        <span class="text-3xl sm:text-4xl block">${MOVES[c.p].emoji}</span>
+        <span class="text-3xl sm:text-4xl block">${getActionEmoji(c.p)}</span>
     `;
     let bInner = `
-        <span class="text-3xl sm:text-4xl block">${MOVES[c.b].emoji}</span>
+        <span class="text-3xl sm:text-4xl block">${getActionEmoji(c.b)}</span>
     `;
     const splitPaper = `
         <div class="relative w-10 h-10 flex items-center justify-center text-3xl sm:text-4xl">
@@ -664,7 +803,24 @@ function buildClashStageHTML(c) {
             </div>
         `;
     } else if (c.res === 'win') {
-        if (c.p === 'scissors' && c.b === 'paper') {
+        if (c.b === 'skip') {
+            pAnim =
+                c.p === 'scissors'
+                    ? 'anim-scissors-win-p'
+                    : c.p === 'paper'
+                      ? 'anim-paper-win-p'
+                      : 'anim-rock-win-p';
+            bAnim = 'anim-rock-lose';
+            centerFx = `
+                <div
+                    class="absolute inset-0 flex items-center justify-center pointer-events-none"
+                >
+                    <div
+                        class="w-14 h-14 rounded-full border-4 border-amber-300/90 shockwave-fx"
+                    ></div>
+                </div>
+            `;
+        } else if (c.p === 'scissors' && c.b === 'paper') {
             pAnim = 'anim-scissors-win-p';
             bInner = splitPaper;
             centerFx = `
@@ -709,7 +865,24 @@ function buildClashStageHTML(c) {
             `;
         }
     } else {
-        if (c.b === 'scissors' && c.p === 'paper') {
+        if (c.p === 'skip') {
+            bAnim =
+                c.b === 'scissors'
+                    ? 'anim-scissors-win-b'
+                    : c.b === 'paper'
+                      ? 'anim-paper-win-b'
+                      : 'anim-rock-win-b';
+            pAnim = 'anim-rock-lose';
+            centerFx = `
+                <div
+                    class="absolute inset-0 flex items-center justify-center pointer-events-none"
+                >
+                    <div
+                        class="w-14 h-14 rounded-full border-4 border-rose-400/90 shockwave-fx"
+                    ></div>
+                </div>
+            `;
+        } else if (c.b === 'scissors' && c.p === 'paper') {
             bAnim = 'anim-scissors-win-b';
             pInner = splitPaper;
             centerFx = `
@@ -763,7 +936,7 @@ function buildClashStageHTML(c) {
             >
                 <div class="flex flex-col items-center ${pAnim}">
                     <span class="text-[9px] uppercase text-cyan-300 font-bold mb-0.5">
-                        Você
+                        ${c.p === 'skip' ? 'Pulou' : 'Você'}
                     </span>
                     <div class="bg-slate-950 p-2.5 rounded-xl border-2 border-cyan-500/50">
                         ${pInner}
@@ -772,7 +945,7 @@ function buildClashStageHTML(c) {
                 <div class="font-display font-black text-base text-slate-600">VS</div>
                 <div class="flex flex-col items-center ${bAnim}">
                     <span class="text-[9px] uppercase text-rose-300 font-bold mb-0.5">
-                        Boss
+                        ${c.b === 'skip' ? 'Pulou' : 'Boss'}
                     </span>
                     <div class="bg-slate-950 p-2.5 rounded-xl border-2 border-rose-500/50">
                         ${bInner}
@@ -781,7 +954,7 @@ function buildClashStageHTML(c) {
             </div>
             <div
                 id="clash-result-msg"
-                class="text-xs sm:text-sm font-extrabold tracking-wide ${resColor}"
+                class="text-xs sm:text-sm font-extrabold tracking-wide text-center ${resColor}"
             >
                 ${c.msg}
             </div>

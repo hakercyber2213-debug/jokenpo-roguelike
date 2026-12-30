@@ -8,6 +8,8 @@ const BOSSES = [
         baseHp: 75,
         baseAtk: 14,
         baseCoins: 35,
+        bonusPieces: 1,
+        skipRegen: 1,
         svg: BOSS_SVGS.goblin,
         passiveName: 'Mãos Trêmulas',
         passiveDesc: 'Prefere Pedra (45% das vezes), resto aleatório.',
@@ -22,6 +24,7 @@ const BOSSES = [
             bossWin: ['AHAHA! Acertei! Nem eu acreditei nessa!', 'Goblins também são gênios!'],
             bossLose: ['AI! Isso doeu, seu trapaceiro!', 'Ei! Eu ia escolher outra coisa!'],
             draw: ['Ué, igual? Copia não!', 'Empate?! Agora vou ter que pensar de novo...'],
+            skip: ['Espera aí! Deixa eu catar mais pedras e papéis no chão!'],
             lowHp: ['Gulp... tô ficando tonto...', 'Calma aí! A gente pode negociar?!'],
             playerCard: ['EI! Cartas mágicas valem?!', 'Que bruxaria brilhante é essa?!'],
             active: ['MÃO LEVE! Hehehe, obrigado pelas moedas!'],
@@ -52,6 +55,8 @@ const BOSSES = [
         baseHp: 115,
         baseAtk: 18,
         baseCoins: 50,
+        bonusPieces: 2,
+        skipRegen: 2,
         svg: BOSS_SVGS.golem,
         passiveName: 'Punho Tectônico',
         passiveDesc: 'Usa Pedra 60% das vezes e causa +35% dano ao vencer com Pedra.',
@@ -63,6 +68,7 @@ const BOSSES = [
             bossWin: ['SINTA O PESO DO BASALTO!', 'A MONTANHA NÃO SE ABALA.'],
             bossLose: ['UM ARRANHÃO... APENAS POEIRA.', 'COMO OUSA LASCAR MINHA ROCHA?!'],
             draw: ['FORÇAS IGUAIS. O SOLO TREME.', 'IMPASSE SÍSMICO.'],
+            skip: ['PAUSA SÍSMICA... RECOMPONDO MEU ARSENAL DE ROCHA.'],
             lowHp: ['MEU NÚCLEO ESTÁ RACHANDO!', 'ALERTA... INTEGRIDADE CRÍTICA!'],
             playerCard: ['MAGIA NÃO DERRUBA BASALTO!', 'TRUQUES ARCANOS... COVARDIA.'],
             active: ['PETRIFICAR MÃO! AGORA SÓ RESTA PEDRA PARA VOCÊ!'],
@@ -93,6 +99,8 @@ const BOSSES = [
         baseHp: 145,
         baseAtk: 21,
         baseCoins: 70,
+        bonusPieces: 3,
+        skipRegen: 2,
         svg: BOSS_SVGS.shadow,
         passiveName: 'Olhos na Escuridão',
         passiveDesc: 'Tende a counterar sua última jogada (52% de chance).',
@@ -110,6 +118,7 @@ const BOSSES = [
             ],
             bossLose: ['Tsc... escapou do meu olhar?!', 'Interessante... você mudou o ritmo.'],
             draw: ['Um reflexo perfeito nas trevas...', 'Empatados no silêncio.'],
+            skip: ['Recuo para as sombras... recompondo minhas mãos.'],
             lowHp: ['A luz está queimando meu manto!', 'Não... eu não vou desaparecer!'],
             playerCard: [
                 'Cartas brilhantes... que irritante!',
@@ -131,7 +140,8 @@ const BOSSES = [
         chooseMove(ctx) {
             if (ctx.randomForced) return MOVE_LIST[Math.floor(Math.random() * 3)];
             const last = ctx.playerHistory[ctx.playerHistory.length - 1];
-            if (last && !ctx.bluffActive && Math.random() < 0.52) return MOVES[last].losesTo;
+            if (last && MOVES[last] && !ctx.bluffActive && Math.random() < 0.52)
+                return MOVES[last].losesTo;
             return MOVE_LIST[Math.floor(Math.random() * 3)];
         }
     },
@@ -144,6 +154,8 @@ const BOSSES = [
         baseHp: 185,
         baseAtk: 24,
         baseCoins: 95,
+        bonusPieces: 4,
+        skipRegen: 3,
         svg: BOSS_SVGS.queen,
         passiveName: 'Sede de Sangue',
         passiveDesc: 'Alterna Papel/Tesoura agressivamente e cura 8 HP ao vencer.',
@@ -164,6 +176,7 @@ const BOSSES = [
                 'Guardas!... Ah, eu mesma cuido de você!'
             ],
             draw: ['Aço contra aço... fascinante.', 'Um empate não salvará sua cabeça.'],
+            skip: ['Guardas, reabasteçam meu arsenal real imediatamente!'],
             lowHp: [
                 'Impossível! Uma plebeia rasgando meu manto?!',
                 'Você pagará caro por isso!'
@@ -200,6 +213,8 @@ const BOSSES = [
         baseHp: 225,
         baseAtk: 27,
         baseCoins: 120,
+        bonusPieces: 5,
+        skipRegen: 4,
         svg: BOSS_SVGS.illusionist,
         passiveName: 'Mente Caótica',
         passiveDesc: 'Muda de padrão predileto a cada 2 turnos.',
@@ -217,6 +232,7 @@ const BOSSES = [
             ],
             bossLose: ['Oh! Atravessou minha ilusão! Bravo!', 'Isso não estava no roteiro!'],
             draw: ['Simetria mágica! Que espetáculo!', 'Dois espelhos se olhando...'],
+            skip: ['Pausa dramática! Preparando novos truques na manga!'],
             lowHp: ['Os espelhos estão estilhaçando!', 'O grand finale chegou cedo demais!'],
             playerCard: [
                 'Ooh, cartas mágicas! Um colega ilusionista?',
@@ -251,6 +267,8 @@ const BOSSES = [
         baseHp: 290,
         baseAtk: 30,
         baseCoins: 160,
+        bonusPieces: 6,
+        skipRegen: 5,
         svg: BOSS_SVGS.cronos,
         passiveName: 'Visão Temporal',
         passiveDesc:
@@ -275,6 +293,7 @@ const BOSSES = [
                 'O relógio parou neste exato instante.',
                 'Um empate apenas adia o inevitável.'
             ],
+            skip: ['Rebobino meus ponteiros para restaurar meu arsenal!'],
             lowHp: [
                 'IMPOSSÍVEL! Um mortal reescrevendo o tempo?!',
                 'As engrenagens estão ruindo!'
@@ -302,7 +321,9 @@ const BOSSES = [
             const furyBonus = ctx.bossFury ? 0.15 : 0;
             if (h.length >= 2 && !ctx.bluffActive && Math.random() < 0.55 + furyBonus) {
                 const counts = { rock: 0, paper: 0, scissors: 0 };
-                h.forEach(m => counts[m]++);
+                h.forEach(m => {
+                    if (counts[m] !== undefined) counts[m]++;
+                });
                 const most = Object.keys(counts).reduce((a, b) =>
                     counts[a] >= counts[b] ? a : b
                 );

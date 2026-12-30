@@ -35,13 +35,39 @@ function checkBossFuryTrigger() {
     }
 }
 
+function getDrawPowerMult() {
+    if (!runState || runState.drawStreak <= 0) return 1;
+    return Math.round((1.1 + runState.drawStreak * 0.1) * 10) / 10;
+}
+
 function handlePlayerMove(rawMove) {
+    resolveCombatTurn(rawMove);
+}
+
+function handlePlayerSkip() {
+    resolveCombatTurn('skip');
+}
+
+function resolveCombatTurn(rawAction) {
     if (!runState || runState.isAnimating || currentScreen !== 'combat') return;
-    const playerMove = runState.petrifiedHand ? 'rock' : rawMove;
-    if (!runState.petrifiedHand && runState.cursedMove === playerMove) {
-        SoundFX.error();
-        showToast('Opção selada neste turno!', 'purple');
-        return;
+
+    let playerAction = 'skip';
+    if (rawAction !== 'skip') {
+        const playerMove = runState.petrifiedHand ? 'rock' : rawAction;
+        if (!runState.petrifiedHand && runState.cursedMove === playerMove) {
+            SoundFX.error();
+            showToast('Opção selada neste turno!', 'purple');
+            return;
+        }
+        if (runState.playerPieces[playerMove] <= 0) {
+            SoundFX.error();
+            showToast(
+                `Sem ${MOVES[playerMove].name}! Pule a rodada ou use uma carta de recarga.`,
+                'rose'
+            );
+            return;
+        }
+        playerAction = playerMove;
     }
 
     runState.prevRoundSnapshot = {
@@ -90,6 +116,16 @@ function handlePlayerMove(rawMove) {
         stunBellBonusDmg: runState.stunBellBonusDmg,
         wildJokerActive: runState.wildJokerActive,
         wildJokerCrit: runState.wildJokerCrit,
+        playerPieces: { ...runState.playerPieces },
+        bossPieces: { ...runState.bossPieces },
+        bossMaxPieces: runState.bossMaxPieces,
+        bossSkipRegen: runState.bossSkipRegen,
+        bossHandRevealTurns: runState.bossHandRevealTurns,
+        drawStreak: runState.drawStreak,
+        playerPressure: runState.playerPressure,
+        bossPressure: runState.bossPressure,
+        playerLossStreak: runState.playerLossStreak,
+        bossLossStreak: runState.bossLossStreak,
         nextBossMove: runState.nextBossMove,
         exactReveal: runState.exactReveal,
         foresightHint: runState.foresightHint,
@@ -97,16 +133,75 @@ function handlePlayerMove(rawMove) {
         battleLog: [...runState.battleLog]
     };
 
-    runState.isAnimating = true;
-    const bossMove = runState.nextBossMove;
-    runState.playerHistory.push(playerMove);
+    const playerWasAtMaxPressure = runState.playerPressure >= 100;
+    const bossWasAtMaxPressure = runState.bossPressure >= 100;
 
+    runState.isAnimating = true;
+    let bossMove = runState.nextBossMove;
+
+    if (playerWasAtMaxPressure && !runState.bossStunned && !runState.bossForcedMove) {
+        if (playerAction !== 'skip') {
+            const counterMove = runState.rulesInverted
+                ? MOVES[playerAction].beats
+                : MOVES[playerAction].losesTo;
+            if (runState.bossPieces[counterMove] > 0) {
+                bossMove = counterMove;
+            } else if (runState.bossPieces[playerAction] > 0) {
+                bossMove = playerAction;
+            } else {
+                const avail = MOVE_LIST.filter(k => runState.bossPieces[k] > 0);
+                bossMove = avail.length > 0 ? avail[0] : 'skip';
+            }
+        } else if (bossMove === 'skip') {
+            const avail = MOVE_LIST.filter(k => runState.bossPieces[k] > 0);
+            if (avail.length > 0) {
+                bossMove = avail[Math.floor(Math.random() * avail.length)];
+            }
+        }
+    }
+
+    const playerRegenAmt = getPlayerSkipRegen();
+    if (playerAction === 'skip') {
+        const pMax = getPlayerMaxPieces();
+        MOVE_LIST.forEach(k => {
+            runState.playerPieces[k] = Math.min(
+                pMax[k],
+                runState.playerPieces[k] + playerRegenAmt
+            );
+        });
+    } else {
+        runState.playerPieces[playerAction] = Math.max(
+            0,
+            runState.playerPieces[playerAction] - 1
+        );
+        runState.playerHistory.push(playerAction);
+    }
+
+    if (bossMove === 'skip') {
+        if (!runState.bossStunned) {
+            const bMax = runState.bossMaxPieces;
+            const bRegen = runState.bossSkipRegen;
+            MOVE_LIST.forEach(k => {
+                runState.bossPieces[k] = Math.min(bMax, runState.bossPieces[k] + bRegen);
+            });
+        }
+    } else {
+        runState.bossPieces[bossMove] = Math.max(0, runState.bossPieces[bossMove] - 1);
+    }
+
+    const bothSkipped = playerAction === 'skip' && bossMove === 'skip';
     let result = 'draw';
-    if (runState.bossStunned || runState.wildJokerActive) {
+    if (bothSkipped) {
+        result = 'draw';
+    } else if (playerAction === 'skip') {
+        result = 'lose';
+    } else if (bossMove === 'skip') {
         result = 'win';
-    } else if (MOVES[playerMove].beats === bossMove) {
+    } else if (runState.bossStunned || runState.wildJokerActive) {
+        result = 'win';
+    } else if (MOVES[playerAction].beats === bossMove) {
         result = runState.rulesInverted ? 'lose' : 'win';
-    } else if (MOVES[bossMove].beats === playerMove) {
+    } else if (MOVES[bossMove].beats === playerAction) {
         result = runState.rulesInverted ? 'win' : 'lose';
     } else {
         result = runState.goldenDrawTurns > 0 ? 'win' : 'draw';
@@ -124,23 +219,48 @@ function handlePlayerMove(rawMove) {
         nullified = false,
         msg = '';
 
-    if (result === 'draw') SoundFX.clashRepel();
-    else {
-        const winMove = result === 'win' ? playerMove : bossMove;
-        const loseMove = result === 'win' ? bossMove : playerMove;
+    if (result === 'draw') {
+        SoundFX.clashRepel();
+    } else if (playerAction === 'skip' || bossMove === 'skip') {
+        const activeMove = result === 'win' ? playerAction : bossMove;
+        if (activeMove === 'scissors') SoundFX.clashCut();
+        else if (activeMove === 'paper') SoundFX.clashWrap();
+        else SoundFX.clashCrush();
+    } else {
+        const winMove = result === 'win' ? playerAction : bossMove;
+        const loseMove = result === 'win' ? bossMove : playerAction;
         if (winMove === 'scissors' && loseMove === 'paper') SoundFX.clashCut();
         else if (winMove === 'paper' && loseMove === 'rock') SoundFX.clashWrap();
         else if (winMove === 'rock' && loseMove === 'scissors') SoundFX.clashCrush();
         else SoundFX.clashRepel();
     }
 
+    const activeDrawMult = getDrawPowerMult();
+
     if (result === 'win') {
         runState.roundsWon++;
         runState.combo++;
+        runState.playerLossStreak = 0;
+        runState.bossLossStreak++;
+        runState.drawStreak = 0;
+
+        if (runState.bossLossStreak >= 2) {
+            let pGain = 25 + (saveData.upgrades.pressure || 0) * 4;
+            if (hasRelic('oppressor_drum') && runState.bossLossStreak % 3 === 0) {
+                const drumBonus = getRelicVal('oppressor_drum', 25, 40, 0);
+                pGain += drumBonus;
+                showToast(
+                    `🥁 Tambor Opressor: +${drumBonus}% Pressão no Boss (seq. ${runState.bossLossStreak})!`,
+                    'amber'
+                );
+            }
+            runState.bossPressure = Math.min(100, runState.bossPressure + pGain);
+        }
+
         let dmg = getPlayerAtk();
-        if (playerMove === 'rock') dmg *= getRelicVal('granite_gauntlet', 1.3, 1.5, 1.0);
-        if (playerMove === 'paper') dmg *= getRelicVal('ancient_scroll', 1.3, 1.5, 1.0);
-        if (playerMove === 'scissors') dmg *= getRelicVal('runic_scissors', 1.3, 1.5, 1.0);
+        if (playerAction === 'rock') dmg *= getRelicVal('granite_gauntlet', 1.3, 1.5, 1.0);
+        if (playerAction === 'paper') dmg *= getRelicVal('ancient_scroll', 1.3, 1.5, 1.0);
+        if (playerAction === 'scissors') dmg *= getRelicVal('runic_scissors', 1.3, 1.5, 1.0);
         if (hasRelic('fury_brazier')) {
             const hpThresh = hasUpgradedRelic('fury_brazier') ? 0.5 : 0.4;
             if (runState.playerHp < runState.playerMaxHp * hpThresh)
@@ -158,6 +278,9 @@ function handlePlayerMove(rawMove) {
         if (runState.powerFlameMult > 0) {
             dmg *= runState.powerFlameMult;
             runState.powerFlameMult = 0;
+        }
+        if (activeDrawMult > 1) {
+            dmg *= activeDrawMult;
         }
         if (runState.bossShield50) dmg *= 0.5;
 
@@ -197,21 +320,41 @@ function handlePlayerMove(rawMove) {
             runState.stunBellBonusDmg = 0;
         } else runState.bossStunned = false;
 
-        msg = isCrit ? `CRÍTICO! -${dmgToBoss} HP` : `VITÓRIA! -${dmgToBoss} HP`;
+        const drawTag = activeDrawMult > 1 ? ` (${activeDrawMult.toFixed(1)}x)` : '';
+        const skipTag = bossMove === 'skip' ? ' (Boss pulou!)' : '';
+        msg = isCrit
+            ? `CRÍTICO! -${dmgToBoss} HP${drawTag}${skipTag}`
+            : `VITÓRIA! -${dmgToBoss} HP${drawTag}${skipTag}`;
     } else if (result === 'lose') {
         runState.combo = 0;
+        runState.bossLossStreak = 0;
+        runState.playerLossStreak++;
+        runState.drawStreak = 0;
         runState.bossStunned = false;
         runState.stunBellActive = false;
         runState.stunBellBonusDmg = 0;
+
+        if (runState.playerLossStreak >= 2) {
+            const incMult = getRelicVal('serenity_incense', 0.6, 0.35, 1.0);
+            const pGain = Math.max(1, Math.round(25 * incMult));
+            runState.playerPressure = Math.min(100, runState.playerPressure + pGain);
+        }
+
         if (runState.nullifyActive) {
             runState.nullifyActive = false;
             nullified = true;
             if (runState.reflectActive) {
                 runState.reflectActive = false;
                 reflectedDmg = runState.bossAtk;
-                msg = `🛡️ REFLETIDO! -${reflectedDmg} no Boss`;
+                msg =
+                    playerAction === 'skip'
+                        ? `🛡️ PULOU (+${playerRegenAmt} peças) & REFLETIU -${reflectedDmg}!`
+                        : `🛡️ REFLETIDO! -${reflectedDmg} no Boss`;
             } else {
-                msg = '🛡️ DANO ANULADO!';
+                msg =
+                    playerAction === 'skip'
+                        ? `🛡️ PULOU (+${playerRegenAmt} peças) • DANO ANULADO!`
+                        : '🛡️ DANO ANULADO!';
             }
         } else {
             let dmg = runState.bossAtk;
@@ -221,6 +364,7 @@ function handlePlayerMove(rawMove) {
             if (runState.shadowThiefTurns > 0) dmg *= runState.shadowThiefBossMult;
             if (runState.theaterDebuffTurn)
                 dmg *= hasUpgradedRelic('theater_mask') ? 0.75 : 0.85;
+            if (activeDrawMult > 1) dmg *= activeDrawMult;
             dmg *= getRelicVal('steel_buckler', 0.8, 0.68, 1.0);
 
             dmgToPlayer = Math.max(1, Math.round(dmg));
@@ -235,30 +379,48 @@ function handlePlayerMove(rawMove) {
                 coinsLost = charge.lostCoins;
                 debtAdded = charge.addedDebt;
             }
-            msg = `SOFREU -${dmgToPlayer} DANO`;
+            const drawTag = activeDrawMult > 1 ? ` (${activeDrawMult.toFixed(1)}x)` : '';
+            msg =
+                playerAction === 'skip'
+                    ? `PULOU (+${playerRegenAmt} de cada) • -${dmgToPlayer} DANO${drawTag}`
+                    : `SOFREU -${dmgToPlayer} DANO${drawTag}`;
         }
     } else {
-        runState.drawsInFight++;
+        runState.combo = 0;
+        runState.playerLossStreak = 0;
+        runState.bossLossStreak = 0;
         runState.bossStunned = false;
-        msg = 'EMPATE — REPULSÃO!';
-        const drawDmg =
-            saveData.upgrades.drawMastery * 3 + getRelicVal('destiny_scale', 10, 18, 0);
-        const drawHeal = saveData.upgrades.drawMastery * 2;
-        if (drawDmg > 0) {
-            dmgToBoss = drawDmg;
-            msg = `EMPATE! (-${dmgToBoss} no Boss)`;
-        }
-        if (drawHeal > 0) healPlayer = drawHeal;
-        runState.bossActiveCdLeft += getRelicVal('frost_crystal', 1, 2, 0);
-        if (
-            hasRelic('inversion_orb') &&
-            (hasUpgradedRelic('inversion_orb') || runState.drawsInFight % 2 === 0)
-        ) {
-            const c = randomCardInstance();
-            showToast(`🔮 Orbe da Inversão: +${c.icon} ${c.name}!`, 'purple');
-            setTimeout(() => addCardsToRun([c]), 920);
+
+        if (bothSkipped) {
+            runState.drawStreak = 0;
+            msg = `AMBOS PULARAM (+${playerRegenAmt} peças p/ você)!`;
+        } else {
+            runState.drawsInFight++;
+            runState.drawStreak++;
+            const nextPower = getDrawPowerMult().toFixed(1);
+            msg = `EMPATE! Poder Acumulado: ${nextPower}x`;
+            const drawDmg =
+                saveData.upgrades.drawMastery * 3 + getRelicVal('destiny_scale', 10, 18, 0);
+            const drawHeal = saveData.upgrades.drawMastery * 2;
+            if (drawDmg > 0) {
+                dmgToBoss = drawDmg;
+                msg = `EMPATE! (-${dmgToBoss} Boss • Poder ${nextPower}x)`;
+            }
+            if (drawHeal > 0) healPlayer = drawHeal;
+            runState.bossActiveCdLeft += getRelicVal('frost_crystal', 1, 2, 0);
+            if (
+                hasRelic('inversion_orb') &&
+                (hasUpgradedRelic('inversion_orb') || runState.drawsInFight % 2 === 0)
+            ) {
+                const c = randomCardInstance();
+                showToast(`🔮 Orbe da Inversão: +${c.icon} ${c.name}!`, 'purple');
+                setTimeout(() => addCardsToRun([c]), 920);
+            }
         }
     }
+
+    if (bossWasAtMaxPressure) runState.bossPressure = 70;
+    if (playerWasAtMaxPressure) runState.playerPressure = 70;
 
     runState.petrifiedHand = false;
     runState.cursedMove = null;
@@ -277,9 +439,10 @@ function handlePlayerMove(rawMove) {
     if (runState.bluffTurns > 0) runState.bluffTurns--;
     if (runState.bossWeakTurns > 0) runState.bossWeakTurns--;
     if (runState.shadowThiefTurns > 0) runState.shadowThiefTurns--;
+    if (runState.bossHandRevealTurns > 0) runState.bossHandRevealTurns--;
 
     runState.lastClash = {
-        p: playerMove,
+        p: playerAction,
         b: bossMove,
         res: result,
         isCrit,
@@ -317,7 +480,7 @@ function handlePlayerMove(rawMove) {
         }
 
         if (result === 'win') {
-            if (isCrit || playerMove === 'rock') triggerScreenShake();
+            if (isCrit || playerAction === 'rock') triggerScreenShake();
             if (isCrit) SoundFX.crit();
             else SoundFX.win();
             if (coinsWon > 0) setTimeout(() => SoundFX.coinGain(), 80);
@@ -334,6 +497,8 @@ function handlePlayerMove(rawMove) {
 
         if (runState.bossHp <= 0)
             runState.currentTaunt = pickBossLine(runState.boss, 'defeat');
+        else if (bossMove === 'skip')
+            runState.currentTaunt = pickBossLine(runState.boss, 'skip');
         else if (runState.bossHp <= runState.bossMaxHp * 0.35 && result === 'win')
             runState.currentTaunt = pickBossLine(runState.boss, 'lowHp');
         else if (result === 'win')
@@ -343,7 +508,7 @@ function handlePlayerMove(rawMove) {
         else runState.currentTaunt = pickBossLine(runState.boss, 'draw');
 
         checkBossFuryTrigger();
-        runState.battleLog.unshift({ p: playerMove, b: bossMove, res: result });
+        runState.battleLog.unshift({ p: playerAction, b: bossMove, res: result });
         if (runState.battleLog.length > 5) runState.battleLog.pop();
 
         updateCombatDOM(false);

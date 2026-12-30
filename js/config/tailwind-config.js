@@ -1,4 +1,4 @@
-const GAME_VERSION = 'v0.3';
+const GAME_VERSION = 'v0.4';
 
 tailwind.config = {
     darkMode: 'class',

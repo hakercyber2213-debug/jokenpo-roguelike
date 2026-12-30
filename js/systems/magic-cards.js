@@ -105,6 +105,51 @@ function useMagicCard(uid) {
     if (idx === -1) return;
     const card = runState.cards[idx];
     const up = !!card.upgraded;
+
+    if (card.id === 'piece_recharge_one') {
+        closeDeckModal();
+        const pMax = getPlayerMaxPieces();
+        openPieceChoiceModal({
+            title: `${card.icon} ${card.name}${up ? ' +1' : ''}`,
+            subtitle: `Escolha qual peça recarregar em +${up ? 2 : 1} (até o limite):`,
+            allowCancel: true,
+            getButtonNote: mKey => `Você: ${runState.playerPieces[mKey]}/${pMax[mKey]}`,
+            onPick: mKey => executeMagicCard(uid, mKey),
+            onCancel: () => openDeckModal()
+        });
+        return;
+    }
+
+    if (card.id === 'piece_steal') {
+        closeDeckModal();
+        const pMax = getPlayerMaxPieces();
+        openPieceChoiceModal({
+            title: `${card.icon} ${card.name}${up ? ' +1' : ''}`,
+            subtitle: `Escolha qual peça roubar do Boss (até +${up ? 2 : 1}, respeitando seu limite):`,
+            allowCancel: true,
+            getButtonNote: mKey => {
+                const yours = `Você: ${runState.playerPieces[mKey]}/${pMax[mKey]}`;
+                const boss =
+                    runState.bossHandRevealTurns > 0
+                        ? `Boss: ${runState.bossPieces[mKey]}`
+                        : 'Boss: ?';
+                return `${yours} • ${boss}`;
+            },
+            onPick: mKey => executeMagicCard(uid, mKey),
+            onCancel: () => openDeckModal()
+        });
+        return;
+    }
+
+    executeMagicCard(uid, null);
+}
+
+function executeMagicCard(uid, chosenMove = null) {
+    if (!runState || runState.isAnimating || currentScreen !== 'combat') return;
+    const idx = runState.cards.findIndex(c => c.uid === uid);
+    if (idx === -1) return;
+    const card = runState.cards[idx];
+    const up = !!card.upgraded;
     closeDeckModal();
 
     const clockChance = getRelicVal('broken_clock', 0.2, 0.35, 0);
@@ -207,6 +252,16 @@ function useMagicCard(uid) {
                 runState.stunBellBonusDmg = s.stunBellBonusDmg;
                 runState.wildJokerActive = s.wildJokerActive;
                 runState.wildJokerCrit = s.wildJokerCrit;
+                runState.playerPieces = { ...s.playerPieces };
+                runState.bossPieces = { ...s.bossPieces };
+                runState.bossMaxPieces = s.bossMaxPieces;
+                runState.bossSkipRegen = s.bossSkipRegen;
+                runState.bossHandRevealTurns = s.bossHandRevealTurns;
+                runState.drawStreak = s.drawStreak;
+                runState.playerPressure = s.playerPressure;
+                runState.bossPressure = s.bossPressure;
+                runState.playerLossStreak = s.playerLossStreak;
+                runState.bossLossStreak = s.bossLossStreak;
                 runState.nextBossMove = s.nextBossMove;
                 runState.exactReveal = s.exactReveal;
                 runState.foresightHint = s.foresightHint;
@@ -230,10 +285,14 @@ function useMagicCard(uid) {
         case 'oracle':
             runState.exactReveal = true;
             if (up) runState.tempCritBonusTurn += 25;
-            runState.foresightHint = `🔮 ORÁCULO: Boss vai jogar ${MOVES[runState.nextBossMove].emoji} ${MOVES[runState.nextBossMove].name.toUpperCase()}!`;
-            sub = up
-                ? `Boss: ${MOVES[runState.nextBossMove].name} (+25% Crít)!`
-                : `Boss jogará ${MOVES[runState.nextBossMove].name}!`;
+            if (runState.nextBossMove === 'skip') {
+                runState.foresightHint = '🔮 ORÁCULO: Boss vai PULAR RODADA!';
+                sub = up ? 'Boss: Pular Rodada (+25% Crít)!' : 'Boss vai Pular Rodada!';
+            } else {
+                const bm = MOVES[runState.nextBossMove];
+                runState.foresightHint = `🔮 ORÁCULO: Boss vai jogar ${bm.emoji} ${bm.name.toUpperCase()}!`;
+                sub = up ? `Boss: ${bm.name} (+25% Crít)!` : `Boss jogará ${bm.name}!`;
+            }
             SoundFX.cardMagic();
             break;
         case 'power_flame':
@@ -427,6 +486,84 @@ function useMagicCard(uid) {
             sub = `+${count} Cartas Mágicas no baralho!`;
             SoundFX.cardMagic();
             pendingNewCards = drawn;
+            break;
+        }
+        case 'piece_recharge_one': {
+            const pMax = getPlayerMaxPieces();
+            const mKey = chosenMove || 'rock';
+            const amt = up ? 2 : 1;
+            const before = runState.playerPieces[mKey];
+            runState.playerPieces[mKey] = Math.min(pMax[mKey], before + amt);
+            const gained = runState.playerPieces[mKey] - before;
+            sub = `+${gained} ${MOVES[mKey].emoji} ${MOVES[mKey].name} (${runState.playerPieces[mKey]}/${pMax[mKey]})!`;
+            SoundFX.cardMagic();
+            break;
+        }
+        case 'piece_recharge_all': {
+            const pMax = getPlayerMaxPieces();
+            const amt = up ? 2 : 1;
+            MOVE_LIST.forEach(k => {
+                runState.playerPieces[k] = Math.min(pMax[k], runState.playerPieces[k] + amt);
+            });
+            sub = `+${amt} em Pedra, Papel e Tesoura!`;
+            SoundFX.cardMagic();
+            break;
+        }
+        case 'piece_steal': {
+            const pMax = getPlayerMaxPieces();
+            const mKey = chosenMove || 'rock';
+            const amt = up ? 2 : 1;
+            const taken = Math.min(runState.bossPieces[mKey], amt);
+            runState.bossPieces[mKey] -= taken;
+            const before = runState.playerPieces[mKey];
+            runState.playerPieces[mKey] = Math.min(pMax[mKey], before + taken);
+            const gained = runState.playerPieces[mKey] - before;
+            if (
+                taken > 0 &&
+                !runState.bossForcedMove &&
+                runState.nextBossMove === mKey &&
+                runState.bossPieces[mKey] <= 0
+            ) {
+                runState.nextBossMove = chooseBossTurnMove();
+                if (runState.exactReveal) {
+                    if (runState.nextBossMove === 'skip') {
+                        runState.foresightHint =
+                            '🔮 REVELADO: Sem peças desse tipo, o Boss vai PULAR RODADA!';
+                    } else {
+                        const nm = MOVES[runState.nextBossMove];
+                        runState.foresightHint = `🔮 REVELADO: Boss mudou para ${nm.emoji} ${nm.name.toUpperCase()}!`;
+                    }
+                }
+            }
+            if (taken === 0) {
+                sub = `Boss não tinha ${MOVES[mKey].name} para roubar!`;
+            } else {
+                sub = `Roubou ${taken} ${MOVES[mKey].emoji} (+${gained} p/ você)!`;
+            }
+            SoundFX.cardMagic();
+            break;
+        }
+        case 'boss_hand_spy': {
+            const turns = up ? 3 : 1;
+            runState.bossHandRevealTurns = Math.max(runState.bossHandRevealTurns, turns);
+            const bp = runState.bossPieces;
+            sub = `Boss: 🪨${bp.rock} • 📜${bp.paper} • ✂️${bp.scissors}!`;
+            SoundFX.cardMagic();
+            break;
+        }
+        case 'insult': {
+            const add = up ? 55 : 35;
+            runState.bossPressure = Math.min(100, runState.bossPressure + add);
+            if (runState.bossPressure >= 100) applyBossMaxPressureReveal();
+            sub = `+${add}% Pressão no Boss (${runState.bossPressure}%)!`;
+            SoundFX.cardMagic();
+            break;
+        }
+        case 'calmante': {
+            const red = up ? 70 : 40;
+            runState.playerPressure = Math.max(0, runState.playerPressure - red);
+            sub = `-${red}% na sua Pressão (${runState.playerPressure}%)!`;
+            SoundFX.cardMagic();
             break;
         }
     }
