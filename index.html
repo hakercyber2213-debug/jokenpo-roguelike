@@ -850,7 +850,7 @@
         { id: 'theater_mask', name: 'Máscara Teatral', icon: '🎭', price: 52, desc: 'Usar uma frase cura 5 HP (1x/luta) e reduz ATK do Boss em 15% no turno.', descUpgraded: 'Usar uma frase cura 10 HP (1x/luta) e reduz ATK do Boss em 25% no turno.' },
         { id: 'broken_clock', name: 'Relógio Quebrado', icon: '⏱️', price: 70, desc: '20% de chance de uma carta mágica não ser consumida ao usar.', descUpgraded: '35% de chance de uma carta mágica não ser consumida ao usar.' },
         { id: 'precision_quiver', name: 'Aljava de Precisão', icon: '🏹', price: 64, desc: 'Golpes críticos causam 2.2x de dano em vez de 1.75x.', descUpgraded: 'Golpes críticos causam 2.6x de dano em vez de 1.75x.' },
-        { id: 'inversion_orb', name: 'Orbe da Inversão', icon: '🔮', price: 58, desc: 'Ao empatar 2x na mesma luta, ganha 1 carta mágica aleatória.', descUpgraded: 'A cada empate na luta, ganha 1 carta mágica aleatória.' },
+        { id: 'inversion_orb', name: 'Orbe da Inversão', icon: '🔮', price: 58, desc: 'A cada 2 empates na mesma luta, ganha 1 carta mágica aleatória.', descUpgraded: 'A cada empate na luta, ganha 1 carta mágica aleatória.' },
         { id: 'fragment_blade', name: 'Espada dos Fragmentos', icon: '⚔️', price: 60, desc: '+25% de Fragmentos extras no fim da run.', descUpgraded: '+40% de Fragmentos extras no fim da run.' }
     ];
 
@@ -1140,11 +1140,13 @@
     let lastRenderedScreen = null;
     let runState = null;
     let blacksmithTab = 'cards';
+    let nextUid = 1;
+    function generateUid() { return nextUid++; }
 
     // Helpers de Cartas e Relíquias (+1)
     function makeCardInstance(def, isNew = false) {
         markCardDiscovered(def.id);
-        return { ...def, uid: Date.now() + Math.random(), upgraded: false, isNew };
+        return { ...def, uid: generateUid(), upgraded: false, isNew };
     }
 
     function randomCardInstance(excludeIds = [], isNew = true) {
@@ -1157,7 +1159,7 @@
         const ownedIds = runState ? runState.relics.map(r => r.id) : [];
         const unowned = RELIC_POOL.filter(r => !ownedIds.includes(r.id));
         const pool = unowned.length > 0 ? unowned : RELIC_POOL;
-        return { ...pool[Math.floor(Math.random() * pool.length)], uid: Date.now() + Math.random(), upgraded: false, isNew };
+        return { ...pool[Math.floor(Math.random() * pool.length)], uid: generateUid(), upgraded: false, isNew };
     }
 
     function hasRelic(id) { return runState ? runState.relics.some(r => r.id === id) : false; }
@@ -1181,7 +1183,7 @@
         if (!runState || !newCards || newCards.length === 0) return;
         newCards.forEach(c => {
             markCardDiscovered(c.id);
-            runState.cards.push({ ...c, uid: c.uid || (Date.now() + Math.random()), upgraded: !!c.upgraded, isNew: true });
+            runState.cards.push({ ...c, uid: c.uid || generateUid(), upgraded: !!c.upgraded, isNew: true });
         });
         checkDeckOverflow();
     }
@@ -1244,7 +1246,7 @@
     // Adiciona relíquia e abre Modal de Descarte se ultrapassar limite
     function addRelicToRun(newRelic) {
         if (!runState || !newRelic) return;
-        runState.relics.push({ ...newRelic, uid: newRelic.uid || (Date.now() + Math.random()), upgraded: !!newRelic.upgraded, isNew: true });
+        runState.relics.push({ ...newRelic, uid: newRelic.uid || generateUid(), upgraded: !!newRelic.upgraded, isNew: true });
         checkRelicOverflow();
     }
 
@@ -1330,6 +1332,10 @@
             totalDamageDealt: 0,
             bossesDefeated: 0,
             bonusFragments: 0,
+            rewardedRoundsWon: 0,
+            rewardedDamageDealt: 0,
+            rewardedBossesDefeated: 0,
+            rewardedBonusFragments: 0,
             // Estado da batalha atual
             boss: null,
             bossHp: 0,
@@ -1727,13 +1733,16 @@
     function openDeckModal() {
         if (!runState || runState.isAnimating) return;
         SoundFX.click();
+        const inCombat = currentScreen === 'combat';
         document.getElementById('deck-modal-title').textContent = `🃏 Baralho Mágico (${runState.cards.length}/${getMaxDeckSize()})`;
         const body = document.getElementById('deck-modal-body');
         if (runState.cards.length === 0) {
             body.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-sm">Seu baralho está vazio. Compre cartas no Comerciante, ganhe em Baús ou equipe na Loja de Cartas Iniciais!</div>`;
         } else {
             body.innerHTML = runState.cards.map(c => {
-                const disabled = c.id === 'rewind' && !runState.prevRoundSnapshot;
+                const noSnapshot = c.id === 'rewind' && !runState.prevRoundSnapshot;
+                const disabled = !inCombat || noSnapshot;
+                const btnLabel = !inCombat ? '⚔️ Somente em combate' : (noSnapshot ? 'Sem round anterior' : '✨ Usar Carta');
                 const rStyle = (RARITY_STYLES[c.rarity] || RARITY_STYLES['Comum']).badge;
                 return `<div class="rounded-2xl border ${c.color} ${c.upgraded ? 'upgraded-card' : ''} p-3 flex flex-col justify-between gap-2">
                     <div>
@@ -1749,7 +1758,7 @@
                     </div>
                     <button onclick="useMagicCard(${c.uid})" ${disabled ? 'disabled' : ''}
                         class="btn-arcade w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold">
-                        ${disabled ? 'Sem round anterior' : '✨ Usar Carta'}
+                        ${btnLabel}
                     </button>
                 </div>`;
             }).join('');
@@ -1796,6 +1805,7 @@
         runState.isAnimating = true;
         runState.currentTaunt = pickBossLine(runState.boss, 'playerCard');
         let bossDied = false;
+        let pendingNewCards = null;
         let sub = 'Ativada!';
 
         switch (card.id) {
@@ -1840,11 +1850,34 @@
             case 'rewind': {
                 const s = runState.prevRoundSnapshot;
                 if (s) {
+                    const wasFury = runState.bossFury;
                     runState.playerHp = s.playerHp; runState.bossHp = s.bossHp;
                     runState.coins = s.coins; runState.debt = s.debt; runState.bossCoins = s.bossCoins;
                     runState.combo = s.combo; runState.turnNumber = s.turnNumber;
+                    runState.roundsWon = s.roundsWon; runState.totalDamageDealt = s.totalDamageDealt;
+                    runState.bossFury = s.bossFury; runState.bossActiveCdLeft = s.bossActiveCdLeft;
+                    runState.drawsInFight = s.drawsInFight; runState.firstWinDone = s.firstWinDone;
+                    runState.skillUsesLeft = s.skillUsesLeft; runState.phoenixUsed = s.phoenixUsed;
+                    runState.theaterUsed = s.theaterUsed; runState.theaterDebuffTurn = s.theaterDebuffTurn;
+                    runState.petrifiedHand = s.petrifiedHand; runState.cursedMove = s.cursedMove;
+                    runState.rulesInverted = s.rulesInverted; runState.bossShield50 = s.bossShield50;
+                    runState.bossStunned = s.bossStunned; runState.bossForcedMove = s.bossForcedMove;
+                    runState.bossRandomTurns = s.bossRandomTurns; runState.bluffTurns = s.bluffTurns;
+                    runState.bluffCritBonus = s.bluffCritBonus; runState.bossWeakTurns = s.bossWeakTurns;
+                    runState.shadowThiefTurns = s.shadowThiefTurns; runState.shadowThiefAtkBonus = s.shadowThiefAtkBonus;
+                    runState.shadowThiefBossMult = s.shadowThiefBossMult; runState.tempAtkBonus = s.tempAtkBonus;
+                    runState.tempCritBonusTurn = s.tempCritBonusTurn; runState.loadedDiceCritDmgBonus = s.loadedDiceCritDmgBonus;
+                    runState.nullifyActive = s.nullifyActive; runState.reflectActive = s.reflectActive;
+                    runState.powerFlameMult = s.powerFlameMult; runState.loadedDiceActive = s.loadedDiceActive;
+                    runState.goldenDrawTurns = s.goldenDrawTurns; runState.vampireFangMult = s.vampireFangMult;
+                    runState.safeBetMult = s.safeBetMult; runState.doubleBetActive = s.doubleBetActive;
+                    runState.stunBellActive = s.stunBellActive; runState.stunBellBonusDmg = s.stunBellBonusDmg;
+                    runState.wildJokerActive = s.wildJokerActive; runState.wildJokerCrit = s.wildJokerCrit;
+                    runState.nextBossMove = s.nextBossMove; runState.exactReveal = s.exactReveal;
+                    runState.foresightHint = s.foresightHint;
                     runState.playerHistory = [...s.playerHistory]; runState.battleLog = [...s.battleLog];
                     runState.lastClash = null; runState.prevRoundSnapshot = null;
+                    if (wasFury && !runState.bossFury) MusicEngine.setTheme(runState.boss.id);
                 }
                 if (up) runState.playerHp = Math.min(runState.playerMaxHp, runState.playerHp + 15);
                 sub = up ? 'Round revertido +15 HP!' : 'Último round revertido!';
@@ -1879,18 +1912,24 @@
             }
             case 'scissor_fingers':
                 runState.bossForcedMove = 'scissors'; runState.nextBossMove = 'scissors';
+                runState.exactReveal = true;
+                runState.foresightHint = `⛓️ FORÇADO: Boss jogará ${MOVES.scissors.emoji} TESOURA neste turno!`;
                 if (up) { runState.bossHp = Math.max(0, runState.bossHp - 10); runState.totalDamageDealt += 10; if (runState.bossHp <= 0) bossDied = true; }
                 sub = up ? 'Boss: TESOURA (-10 HP)!' : 'Boss forçado a jogar TESOURA!';
                 SoundFX.cardMagic();
                 break;
             case 'rock_curse':
                 runState.bossForcedMove = 'rock'; runState.nextBossMove = 'rock';
+                runState.exactReveal = true;
+                runState.foresightHint = `⛓️ FORÇADO: Boss jogará ${MOVES.rock.emoji} PEDRA neste turno!`;
                 if (up) { runState.bossHp = Math.max(0, runState.bossHp - 10); runState.totalDamageDealt += 10; if (runState.bossHp <= 0) bossDied = true; }
                 sub = up ? 'Boss: PEDRA (-10 HP)!' : 'Boss forçado a jogar PEDRA!';
                 SoundFX.cardMagic();
                 break;
             case 'paper_bind':
                 runState.bossForcedMove = 'paper'; runState.nextBossMove = 'paper';
+                runState.exactReveal = true;
+                runState.foresightHint = `⛓️ FORÇADO: Boss jogará ${MOVES.paper.emoji} PAPEL neste turno!`;
                 if (up) { runState.bossHp = Math.max(0, runState.bossHp - 10); runState.totalDamageDealt += 10; if (runState.bossHp <= 0) bossDied = true; }
                 sub = up ? 'Boss: PAPEL (-10 HP)!' : 'Boss forçado a jogar PAPEL!';
                 SoundFX.cardMagic();
@@ -2003,7 +2042,7 @@
                 for (let i = 0; i < count; i++) drawn.push(randomCardInstance());
                 sub = `+${count} Cartas Mágicas no baralho!`;
                 SoundFX.cardMagic();
-                setTimeout(() => addCardsToRun(drawn), 750);
+                pendingNewCards = drawn;
                 break;
             }
         }
@@ -2013,6 +2052,7 @@
         updateCombatDOM(false);
 
         setTimeout(() => {
+            if (pendingNewCards) addCardsToRun(pendingNewCards);
             runState.isAnimating = false;
             if (bossDied) handleBossDefeated();
             else updateCombatDOM(false);
@@ -2052,6 +2092,27 @@
             playerHp: runState.playerHp, bossHp: runState.bossHp,
             coins: runState.coins, debt: runState.debt, bossCoins: runState.bossCoins,
             combo: runState.combo, turnNumber: runState.turnNumber,
+            roundsWon: runState.roundsWon, totalDamageDealt: runState.totalDamageDealt,
+            bossFury: runState.bossFury, bossActiveCdLeft: runState.bossActiveCdLeft,
+            drawsInFight: runState.drawsInFight, firstWinDone: runState.firstWinDone,
+            skillUsesLeft: runState.skillUsesLeft, phoenixUsed: runState.phoenixUsed,
+            theaterUsed: runState.theaterUsed, theaterDebuffTurn: runState.theaterDebuffTurn,
+            petrifiedHand: runState.petrifiedHand, cursedMove: runState.cursedMove,
+            rulesInverted: runState.rulesInverted, bossShield50: runState.bossShield50,
+            bossStunned: runState.bossStunned, bossForcedMove: runState.bossForcedMove,
+            bossRandomTurns: runState.bossRandomTurns, bluffTurns: runState.bluffTurns,
+            bluffCritBonus: runState.bluffCritBonus, bossWeakTurns: runState.bossWeakTurns,
+            shadowThiefTurns: runState.shadowThiefTurns, shadowThiefAtkBonus: runState.shadowThiefAtkBonus,
+            shadowThiefBossMult: runState.shadowThiefBossMult, tempAtkBonus: runState.tempAtkBonus,
+            tempCritBonusTurn: runState.tempCritBonusTurn, loadedDiceCritDmgBonus: runState.loadedDiceCritDmgBonus,
+            nullifyActive: runState.nullifyActive, reflectActive: runState.reflectActive,
+            powerFlameMult: runState.powerFlameMult, loadedDiceActive: runState.loadedDiceActive,
+            goldenDrawTurns: runState.goldenDrawTurns, vampireFangMult: runState.vampireFangMult,
+            safeBetMult: runState.safeBetMult, doubleBetActive: runState.doubleBetActive,
+            stunBellActive: runState.stunBellActive, stunBellBonusDmg: runState.stunBellBonusDmg,
+            wildJokerActive: runState.wildJokerActive, wildJokerCrit: runState.wildJokerCrit,
+            nextBossMove: runState.nextBossMove, exactReveal: runState.exactReveal,
+            foresightHint: runState.foresightHint,
             playerHistory: [...runState.playerHistory], battleLog: [...runState.battleLog]
         };
 
@@ -2077,9 +2138,11 @@
         if (result === 'draw') SoundFX.clashRepel();
         else {
             const winMove = result === 'win' ? playerMove : bossMove;
-            if (winMove === 'scissors') SoundFX.clashCut();
-            else if (winMove === 'paper') SoundFX.clashWrap();
-            else SoundFX.clashCrush();
+            const loseMove = result === 'win' ? bossMove : playerMove;
+            if (winMove === 'scissors' && loseMove === 'paper') SoundFX.clashCut();
+            else if (winMove === 'paper' && loseMove === 'rock') SoundFX.clashWrap();
+            else if (winMove === 'rock' && loseMove === 'scissors') SoundFX.clashCrush();
+            else SoundFX.clashRepel();
         }
 
         if (result === 'win') {
@@ -2178,7 +2241,7 @@
             if (drawDmg > 0) { dmgToBoss = drawDmg; msg = `EMPATE! (-${dmgToBoss} no Boss)`; }
             if (drawHeal > 0) healPlayer = drawHeal;
             runState.bossActiveCdLeft += getRelicVal('frost_crystal', 1, 2, 0);
-            if (hasRelic('inversion_orb') && (hasUpgradedRelic('inversion_orb') || runState.drawsInFight === 2)) {
+            if (hasRelic('inversion_orb') && (hasUpgradedRelic('inversion_orb') || runState.drawsInFight % 2 === 0)) {
                 const c = randomCardInstance();
                 showToast(`🔮 Orbe da Inversão: +${c.icon} ${c.name}!`, 'purple');
                 setTimeout(() => addCardsToRun([c]), 920);
@@ -2282,6 +2345,10 @@
             saveData.victories++;
             const reward = calculateRewards(true);
             saveData.fragments += reward.total;
+            runState.rewardedRoundsWon = runState.roundsWon;
+            runState.rewardedDamageDealt = runState.totalDamageDealt;
+            runState.rewardedBossesDefeated = runState.bossesDefeated;
+            runState.rewardedBonusFragments = runState.bonusFragments || 0;
             persistSave();
             runState.victoryReward = reward;
             SoundFX.victory();
@@ -2341,9 +2408,16 @@
         render(true);
     }
 
+    function pickMerchantRelics(disc) {
+        const ownedIds = runState ? runState.relics.map(r => r.id) : [];
+        const unowned = RELIC_POOL.filter(r => !ownedIds.includes(r.id));
+        const pool = unowned.length > 0 ? unowned : RELIC_POOL;
+        return [...pool].sort(() => Math.random() - 0.5).slice(0, 2).map(r => ({ ...r, finalPrice: Math.round(r.price * disc), sold: false }));
+    }
+
     function openMerchant() {
         const disc = getMerchantDiscount();
-        const pickRelics = [...RELIC_POOL].sort(() => Math.random() - 0.5).slice(0, 2).map(r => ({ ...r, finalPrice: Math.round(r.price * disc), sold: false }));
+        const pickRelics = pickMerchantRelics(disc);
         const pickCards = [...CARD_DEFS].sort(() => Math.random() - 0.5).slice(0, 3).map(c => {
             markCardDiscovered(c.id);
             return { ...c, finalPrice: Math.round(c.price * disc), sold: false };
@@ -2405,7 +2479,7 @@
         runState.coins -= m.rerollCost;
         const disc = getMerchantDiscount();
         m.rerollCost += 8;
-        m.relicItems = [...RELIC_POOL].sort(() => Math.random() - 0.5).slice(0, 2).map(r => ({ ...r, finalPrice: Math.round(r.price * disc), sold: false }));
+        m.relicItems = pickMerchantRelics(disc);
         m.cardItems = [...CARD_DEFS].sort(() => Math.random() - 0.5).slice(0, 3).map(c => {
             markCardDiscovered(c.id);
             return { ...c, finalPrice: Math.round(c.price * disc), sold: false };
@@ -2563,14 +2637,18 @@
 
     function calculateRewards(isVictory = false) {
         const baseBonus = isVictory ? 120 : 18;
-        const fromRounds = runState.roundsWon * 4;
-        const fromDamage = Math.floor(runState.totalDamageDealt / 25);
-        const fromBosses = runState.bossesDefeated * 28;
-        const fromChests = runState.bonusFragments || 0;
+        const roundsCount = Math.max(0, runState.roundsWon - (runState.rewardedRoundsWon || 0));
+        const damageCount = Math.max(0, runState.totalDamageDealt - (runState.rewardedDamageDealt || 0));
+        const bossesCount = Math.max(0, runState.bossesDefeated - (runState.rewardedBossesDefeated || 0));
+        const chestsCount = Math.max(0, (runState.bonusFragments || 0) - (runState.rewardedBonusFragments || 0));
+        const fromRounds = roundsCount * 4;
+        const fromDamage = Math.floor(damageCount / 25);
+        const fromBosses = bossesCount * 28;
+        const fromChests = chestsCount;
         const subtotal = baseBonus + fromRounds + fromDamage + fromBosses + fromChests;
         const greedPct = (saveData.upgrades.greed * 15) + getRelicVal('fragment_blade', 25, 40, 0);
         const greedBonus = Math.round(subtotal * (greedPct / 100));
-        return { baseBonus, fromRounds, fromDamage, fromBosses, fromChests, greedPct, greedBonus, total: subtotal + greedBonus };
+        return { baseBonus, roundsCount, damageCount, bossesCount, fromRounds, fromDamage, fromBosses, fromChests, greedPct, greedBonus, total: subtotal + greedBonus };
     }
 
     function handleDefeat() {
@@ -2934,7 +3012,10 @@
                         <span class="text-xs font-bold px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300">Nv.${lvl}/${def.maxLevel}</span>
                     </div>
                     <p class="text-xs text-slate-400 mb-2">${def.desc}</p>
-                    <div class="text-xs bg-slate-900/70 p-2 rounded-xl flex justify-between"><span class="text-slate-400">Atual:</span><span class="text-emerald-300 font-bold">${def.getEffectText(lvl)}</span></div>
+                    <div class="text-xs bg-slate-900/70 p-2 rounded-xl flex justify-between items-center gap-2">
+                        <span class="text-slate-400">Atual: <strong class="text-emerald-300">${def.getEffectText(lvl)}</strong></span>
+                        ${!isMax ? `<span class="text-amber-300 font-bold">→ ${def.getNextText(lvl)}</span>` : '<span class="text-emerald-400 font-bold">MÁX</span>'}
+                    </div>
                 </div>
                 <button onclick="buyUpgrade('${def.id}')" ${isMax || !can ? 'disabled' : ''}
                     class="btn-arcade w-full py-2 rounded-xl font-bold text-xs ${isMax ? 'bg-emerald-900/40 text-emerald-300' : can ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-400'}">
@@ -3109,7 +3190,8 @@
         const bossCard = document.getElementById('cmb-boss-card');
         bossCard.className = `min-w-0 overflow-hidden bg-panel/95 border ${runState.bossFury ? 'border-rose-500 fury-aura' : 'border-slate-700/80'} rounded-2xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 relative`;
         document.getElementById('cmb-fury-badge').classList.toggle('hidden', !runState.bossFury);
-        const effBossAtk = Math.round(runState.bossAtk * (runState.bossFury ? 1.35 : 1) * (runState.bossWeakTurns > 0 ? 0.5 : 1) * (runState.shadowThiefTurns > 0 ? runState.shadowThiefBossMult : 1));
+        const theaterMult = runState.theaterDebuffTurn ? (hasUpgradedRelic('theater_mask') ? 0.75 : 0.85) : 1;
+        const effBossAtk = Math.round(runState.bossAtk * (runState.bossFury ? 1.35 : 1) * (runState.bossWeakTurns > 0 ? 0.5 : 1) * (runState.shadowThiefTurns > 0 ? runState.shadowThiefBossMult : 1) * theaterMult);
         document.getElementById('cmb-boss-atk').textContent = `⚔️${effBossAtk}`;
 
         const bPct = Math.max(0, Math.min(100, (runState.bossHp / runState.bossMaxHp) * 100));
@@ -3139,8 +3221,15 @@
         document.getElementById('cmb-boss-taunt').textContent = `"${runState.currentTaunt}"`;
 
         const field = [];
-        if (runState.rulesInverted) field.push('<span class="px-1 py-0.5 rounded bg-violet-600/30 border border-violet-400 text-[8px] font-bold text-violet-200">🪞 INV</span>');
-        if (runState.bossStunned) field.push('<span class="px-1 py-0.5 rounded bg-amber-600/30 border border-amber-400 text-[8px] font-bold text-amber-200">🔔 STUN</span>');
+        if (runState.rulesInverted) field.push('<span title="Regras Invertidas" class="px-1 py-0.5 rounded bg-violet-600/30 border border-violet-400 text-[8px] font-bold text-violet-200">🪞 INV</span>');
+        if (runState.bossStunned) field.push('<span title="Boss Atordoado" class="px-1 py-0.5 rounded bg-amber-600/30 border border-amber-400 text-[8px] font-bold text-amber-200">🔔 STUN</span>');
+        if (runState.bossShield50) field.push('<span title="Escudo do Boss (-50% dano)" class="px-1 py-0.5 rounded bg-purple-600/30 border border-purple-400 text-[8px] font-bold text-purple-200">🛡️ -50%</span>');
+        if (runState.bossWeakTurns > 0) field.push(`<span title="Teia Pegajosa (-50% ATK Boss)" class="px-1 py-0.5 rounded bg-slate-700/70 border border-slate-400 text-[8px] font-bold text-slate-200">🕸️ ${runState.bossWeakTurns}t</span>`);
+        if (runState.shadowThiefTurns > 0) field.push(`<span title="Sombra Ladrã" class="px-1 py-0.5 rounded bg-slate-800/90 border border-indigo-400 text-[8px] font-bold text-indigo-200">👤 ${runState.shadowThiefTurns}t</span>`);
+        if (runState.bluffTurns > 0) field.push(`<span title="Máscara do Blefe" class="px-1 py-0.5 rounded bg-purple-700/40 border border-purple-400 text-[8px] font-bold text-purple-200">🎭 ${runState.bluffTurns}t</span>`);
+        if (runState.bossRandomTurns > 0) field.push(`<span title="Vendaval Caótico (IA Aleatória)" class="px-1 py-0.5 rounded bg-teal-700/40 border border-teal-400 text-[8px] font-bold text-teal-200">🌪️ ${runState.bossRandomTurns}t</span>`);
+        if (runState.theaterDebuffTurn) field.push('<span title="Máscara Teatral (-ATK Boss)" class="px-1 py-0.5 rounded bg-rose-700/40 border border-rose-400 text-[8px] font-bold text-rose-200">🎭 -ATK</span>');
+        if (runState.bossForcedMove) field.push(`<span title="Jogada do Boss Forçada" class="px-1 py-0.5 rounded bg-amber-700/40 border border-amber-400 text-[8px] font-bold text-amber-200">⛓️ ${MOVES[runState.bossForcedMove].emoji}</span>`);
         document.getElementById('cmb-field-badges').innerHTML = field.join('');
 
         document.getElementById('cmb-player-stats').innerHTML = `⚔️${getPlayerAtk()} • 💥${getPlayerCrit()}%`;
@@ -3155,10 +3244,17 @@
         else debtEl.classList.add('hidden');
 
         const buffs = [];
-        if (runState.nullifyActive) buffs.push('<span class="px-1 py-0.5 rounded bg-sky-500/25 text-sky-200 font-bold">🛡️</span>');
-        if (runState.powerFlameMult > 0) buffs.push(`<span class="px-1 py-0.5 rounded bg-rose-500/25 text-rose-200 font-bold">🔥${runState.powerFlameMult}x</span>`);
-        if (runState.goldenDrawTurns > 0) buffs.push('<span class="px-1 py-0.5 rounded bg-yellow-500/25 text-yellow-200 font-bold">⚖️</span>');
-        if (runState.wildJokerActive) buffs.push('<span class="px-1 py-0.5 rounded bg-fuchsia-500/25 text-fuchsia-200 font-bold">🃏</span>');
+        if (runState.nullifyActive) buffs.push(`<span title="${runState.reflectActive ? 'Bloqueia e reflete próximo dano' : 'Anula próximo dano'}" class="px-1 py-0.5 rounded bg-sky-500/25 text-sky-200 font-bold">${runState.reflectActive ? '🛡️↩️' : '🛡️'}</span>`);
+        if (runState.powerFlameMult > 0) buffs.push(`<span title="Chama do Poder" class="px-1 py-0.5 rounded bg-rose-500/25 text-rose-200 font-bold">🔥${runState.powerFlameMult}x</span>`);
+        if (runState.loadedDiceActive) buffs.push('<span title="Dado Viciado (100% Crít)" class="px-1 py-0.5 rounded bg-orange-500/25 text-orange-200 font-bold">🎲100%</span>');
+        if (runState.vampireFangMult > 0) buffs.push(`<span title="Presa Vampírica" class="px-1 py-0.5 rounded bg-rose-600/30 text-rose-200 font-bold">🦇${Math.round(runState.vampireFangMult * 100)}%</span>`);
+        if (runState.goldenDrawTurns > 0) buffs.push(`<span title="Empate = Vitória" class="px-1 py-0.5 rounded bg-yellow-500/25 text-yellow-200 font-bold">⚖️${runState.goldenDrawTurns}t</span>`);
+        if (runState.safeBetMult > 0) buffs.push(`<span title="Aposta Segura" class="px-1 py-0.5 rounded bg-amber-500/25 text-amber-200 font-bold">🎰${runState.safeBetMult}x</span>`);
+        if (runState.doubleBetActive) buffs.push('<span title="Saque Sombrio (2x aposta)" class="px-1 py-0.5 rounded bg-amber-600/30 text-amber-200 font-bold">💰2x</span>');
+        if (runState.stunBellActive) buffs.push('<span title="Sino Atordoante ativo" class="px-1 py-0.5 rounded bg-amber-500/25 text-amber-200 font-bold">🔔</span>');
+        if (runState.wildJokerActive) buffs.push(`<span title="Coringa Supremo" class="px-1 py-0.5 rounded bg-fuchsia-500/25 text-fuchsia-200 font-bold">🃏${runState.wildJokerCrit ? '💥' : ''}</span>`);
+        if (runState.tempAtkBonus > 0) buffs.push(`<span title="ATK extra nesta luta" class="px-1 py-0.5 rounded bg-emerald-500/25 text-emerald-200 font-bold">⚔️+${runState.tempAtkBonus}</span>`);
+        if (runState.combo >= 2) buffs.push(`<span title="Sequência de vitórias" class="px-1 py-0.5 rounded bg-purple-500/25 text-purple-200 font-bold">⚡×${runState.combo}</span>`);
         document.getElementById('cmb-buff-badges').innerHTML = buffs.join('');
 
         const pBubble = document.getElementById('cmb-player-bubble');
@@ -3174,8 +3270,14 @@
         skillBtn.textContent = runState.skillUsesLeft > 0 ? `${runState.character.skillIcon} Esp.(${runState.skillUsesLeft})` : '✓ Usada';
 
         const fEl = document.getElementById('cmb-foresight');
-        if (runState.foresightHint) { fEl.textContent = runState.foresightHint; fEl.classList.remove('hidden'); }
-        else fEl.classList.add('hidden');
+        if (runState.foresightHint) {
+            fEl.textContent = runState.foresightHint;
+            fEl.className = runState.exactReveal
+                ? 'w-full text-center px-2.5 py-1.5 rounded-xl bg-amber-950/90 border-2 border-amber-400/80 text-amber-200 text-xs font-extrabold glow-gold'
+                : 'w-full text-center px-2.5 py-1.5 rounded-xl bg-cyan-950/85 border border-cyan-400/50 text-cyan-200 text-xs font-bold';
+        } else {
+            fEl.className = 'hidden';
+        }
 
         const stage = document.getElementById('clash-stage');
         if (!runState.lastClash) {
@@ -3213,7 +3315,8 @@
                 : effKey === 'paper' ? 'from-cyan-600/30 to-cyan-900/40 border-cyan-500/50'
                 : 'from-rose-600/30 to-rose-900/40 border-rose-500/50';
             return `<button onclick="handlePlayerMove('${mKey}')" ${isCursed || runState.isAnimating ? 'disabled' : ''}
-                class="btn-arcade py-3 px-1 rounded-2xl bg-gradient-to-b border-2 flex flex-col items-center justify-center gap-0.5 shadow ${isCursed ? 'cursed-btn' : style}">
+                class="btn-arcade relative py-3 px-1 rounded-2xl bg-gradient-to-b border-2 flex flex-col items-center justify-center gap-0.5 shadow ${isCursed ? 'cursed-btn' : style}">
+                <span class="hidden sm:inline absolute top-1 left-1.5 text-[9px] font-bold text-slate-400/80">[${MOVES[mKey].key}]</span>
                 <span class="text-2xl sm:text-3xl">${isCursed ? '🔒' : m.emoji}</span>
                 <span class="font-extrabold text-[11px] sm:text-xs text-white">${runState.petrifiedHand ? 'Pedra' : m.name}</span>
             </button>`;
@@ -3241,13 +3344,33 @@
             pAnim = 'anim-repel-p'; bAnim = 'anim-repel-b';
             centerFx = `<div class="absolute inset-0 flex items-center justify-center pointer-events-none"><div class="w-14 h-14 rounded-full border-4 border-cyan-300/90 shockwave-fx"></div></div>`;
         } else if (c.res === 'win') {
-            if (c.p === 'scissors') { pAnim = 'anim-scissors-win-p'; bInner = splitPaper; centerFx = `<svg viewBox="0 0 120 120" class="absolute right-6 w-20 h-20 pointer-events-none z-30"><line x1="15" y1="100" x2="105" y2="20" stroke="#f43f5e" stroke-width="6" stroke-linecap="round" class="slash-line"/></svg>`; }
-            else if (c.p === 'paper') { pAnim = 'anim-paper-win-p'; bAnim = 'anim-rock-lose'; }
-            else { pAnim = 'anim-rock-win-p'; bAnim = 'anim-scissors-lose'; }
+            if (c.p === 'scissors' && c.b === 'paper') {
+                pAnim = 'anim-scissors-win-p'; bInner = splitPaper;
+                centerFx = `<svg viewBox="0 0 120 120" class="absolute right-6 w-20 h-20 pointer-events-none z-30"><line x1="15" y1="100" x2="105" y2="20" stroke="#f43f5e" stroke-width="6" stroke-linecap="round" class="slash-line"/></svg>`;
+            } else if (c.p === 'paper' && c.b === 'rock') {
+                pAnim = 'anim-paper-win-p'; bAnim = 'anim-rock-lose';
+            } else if (c.p === 'rock' && c.b === 'scissors') {
+                pAnim = 'anim-rock-win-p'; bAnim = 'anim-scissors-lose';
+            } else {
+                // Vitória especial (Regras Invertidas, Stun, Coringa Supremo ou Empate Dourado): preserva ícones reais
+                pAnim = c.p === 'scissors' ? 'anim-scissors-win-p' : c.p === 'paper' ? 'anim-paper-win-p' : 'anim-rock-win-p';
+                bAnim = 'anim-rock-lose';
+                centerFx = `<div class="absolute inset-0 flex items-center justify-center pointer-events-none"><div class="w-14 h-14 rounded-full border-4 border-amber-300/90 shockwave-fx"></div></div>`;
+            }
         } else {
-            if (c.b === 'scissors') { bAnim = 'anim-scissors-win-b'; pInner = splitPaper; centerFx = `<svg viewBox="0 0 120 120" class="absolute left-6 w-20 h-20 pointer-events-none z-30"><line x1="105" y1="100" x2="15" y2="20" stroke="#f43f5e" stroke-width="6" stroke-linecap="round" class="slash-line"/></svg>`; }
-            else if (c.b === 'paper') { bAnim = 'anim-paper-win-b'; pAnim = 'anim-rock-lose'; }
-            else { bAnim = 'anim-rock-win-b'; pAnim = 'anim-scissors-lose'; }
+            if (c.b === 'scissors' && c.p === 'paper') {
+                bAnim = 'anim-scissors-win-b'; pInner = splitPaper;
+                centerFx = `<svg viewBox="0 0 120 120" class="absolute left-6 w-20 h-20 pointer-events-none z-30"><line x1="105" y1="100" x2="15" y2="20" stroke="#f43f5e" stroke-width="6" stroke-linecap="round" class="slash-line"/></svg>`;
+            } else if (c.b === 'paper' && c.p === 'rock') {
+                bAnim = 'anim-paper-win-b'; pAnim = 'anim-rock-lose';
+            } else if (c.b === 'rock' && c.p === 'scissors') {
+                bAnim = 'anim-rock-win-b'; pAnim = 'anim-scissors-lose';
+            } else {
+                // Derrota especial (ex.: Regras Invertidas): preserva os ícones reais
+                bAnim = c.b === 'scissors' ? 'anim-scissors-win-b' : c.b === 'paper' ? 'anim-paper-win-b' : 'anim-rock-win-b';
+                pAnim = 'anim-rock-lose';
+                centerFx = `<div class="absolute inset-0 flex items-center justify-center pointer-events-none"><div class="w-14 h-14 rounded-full border-4 border-rose-400/90 shockwave-fx"></div></div>`;
+            }
         }
 
         return `
@@ -3419,7 +3542,7 @@
             <!-- Banner do Mercador + Ferreiro -->
             <div class="bg-panel/90 border border-amber-500/35 rounded-3xl p-4 sm:p-5 shadow-2xl glow-gold mb-3.5">
                 <div class="flex items-center gap-3 mb-2">
-                    <span class="text-3xl bg-slate-900 p-2 rounded-2xl border border-amber-500/40">🧙‍♂️</span>
+                    <div class="w-12 h-12 shrink-0 bg-slate-900 p-1 rounded-2xl border border-amber-500/40">${MERCHANT_SVG}</div>
                     <div class="min-w-0">
                         <div class="text-[10px] uppercase font-bold text-amber-400">Andar ${runState.floor} Concluído</div>
                         <h2 class="font-display font-black text-lg sm:text-xl text-white">Bazar do Mercador</h2>
@@ -3525,9 +3648,9 @@
                     </div>
                     <div class="space-y-1 text-xs text-slate-400">
                         <div class="flex justify-between"><span>Consolação</span><span class="font-bold text-slate-200">+${rew.baseBonus}</span></div>
-                        <div class="flex justify-between"><span>Rodadas Vencidas (${runState.roundsWon})</span><span class="font-bold text-slate-200">+${rew.fromRounds}</span></div>
-                        <div class="flex justify-between"><span>Dano Causado (${runState.totalDamageDealt})</span><span class="font-bold text-slate-200">+${rew.fromDamage}</span></div>
-                        <div class="flex justify-between"><span>Bosses Derrotados (${runState.bossesDefeated})</span><span class="font-bold text-slate-200">+${rew.fromBosses}</span></div>
+                        <div class="flex justify-between"><span>Rodadas Vencidas (${rew.roundsCount})</span><span class="font-bold text-slate-200">+${rew.fromRounds}</span></div>
+                        <div class="flex justify-between"><span>Dano Causado (${rew.damageCount})</span><span class="font-bold text-slate-200">+${rew.fromDamage}</span></div>
+                        <div class="flex justify-between"><span>Bosses Derrotados (${rew.bossesCount})</span><span class="font-bold text-slate-200">+${rew.fromBosses}</span></div>
                         ${rew.fromChests > 0 ? `<div class="flex justify-between"><span>Baús</span><span class="font-bold text-slate-200">+${rew.fromChests}</span></div>` : ''}
                         ${rew.greedBonus > 0 ? `<div class="flex justify-between text-amber-300"><span>Ganância (+${rew.greedPct}%)</span><span class="font-bold">+${rew.greedBonus}</span></div>` : ''}
                     </div>
@@ -3608,6 +3731,16 @@
             </div>
         </div>`;
     }
+
+    // Atalhos de teclado (1=Pedra, 2=Papel, 3=Tesoura) em combate
+    window.addEventListener('keydown', (e) => {
+        if (currentScreen !== 'combat' || !runState || runState.isAnimating) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const modalIds = ['custom-modal', 'deck-modal', 'relics-modal', 'discard-card-modal', 'discard-relic-modal', 'blacksmith-modal', 'talk-modal'];
+        if (modalIds.some(id => { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); })) return;
+        const matched = MOVE_LIST.find(k => MOVES[k].key === e.key);
+        if (matched) handlePlayerMove(matched);
+    });
 
     // Inicialização da aplicação
     window.addEventListener('click', () => {
