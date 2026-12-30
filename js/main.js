@@ -14,6 +14,23 @@ document.addEventListener('click', e => {
 });
 
 window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+        const resetModal = document.getElementById('reset-account-modal');
+        const actionModal = document.getElementById('account-action-modal');
+        const drawer = document.getElementById('account-drawer');
+        if (resetModal && !resetModal.classList.contains('hidden')) {
+            closeResetAccountModal();
+            return;
+        }
+        if (actionModal && !actionModal.classList.contains('hidden')) {
+            closeAccountActionModal();
+            return;
+        }
+        if (drawer && !drawer.classList.contains('hidden')) {
+            closeAccountDrawer();
+            return;
+        }
+    }
     if (currentScreen !== 'combat' || !runState || runState.isAnimating) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const modalIds = [
@@ -24,7 +41,10 @@ window.addEventListener('keydown', e => {
         'discard-relic-modal',
         'blacksmith-modal',
         'talk-modal',
-        'piece-choice-modal'
+        'piece-choice-modal',
+        'account-drawer',
+        'account-action-modal',
+        'reset-account-modal'
     ];
     if (
         modalIds.some(id => {

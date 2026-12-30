@@ -1,19 +1,32 @@
 function renderMenu(anim = '') {
     return `
         <div class="w-full max-w-xl mx-auto ${anim} py-4">
-            <div class="flex justify-between items-center mb-5">
-                <div
-                    class="flex items-center gap-2 bg-panel/90 border border-amber-500/40 px-3.5 py-2 rounded-2xl glow-gold"
-                >
-                    <span class="text-lg">💎</span>
-                    <div>
-                        <div
-                            class="text-[10px] uppercase text-amber-300/80 font-bold leading-none"
-                        >
-                            Fragmentos
-                        </div>
-                        <div class="text-base font-extrabold text-amber-300">
-                            ${saveData.fragments}
+            <div class="flex justify-between items-center gap-2 mb-5">
+                <div class="flex items-center gap-2">
+                    <button
+                        id="menu-drawer-btn"
+                        onclick="openAccountDrawer()"
+                        title="Menu da Conta"
+                        aria-label="Abrir menu da conta"
+                        class="btn-arcade w-11 h-11 rounded-2xl bg-panel/90 hover:bg-slate-800 border border-purple-500/45 flex flex-col items-center justify-center gap-1.5 shadow-lg glow-purple shrink-0"
+                    >
+                        <span class="w-5 h-0.5 rounded-full bg-purple-200 block"></span>
+                        <span class="w-5 h-0.5 rounded-full bg-purple-200 block"></span>
+                        <span class="w-5 h-0.5 rounded-full bg-purple-200 block"></span>
+                    </button>
+                    <div
+                        class="flex items-center gap-2 bg-panel/90 border border-amber-500/40 px-3.5 py-2 rounded-2xl glow-gold"
+                    >
+                        <span class="text-lg">💎</span>
+                        <div>
+                            <div
+                                class="text-[10px] uppercase text-amber-300/80 font-bold leading-none"
+                            >
+                                Fragmentos
+                            </div>
+                            <div class="text-base font-extrabold text-amber-300">
+                                ${saveData.fragments}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -106,7 +119,7 @@ function renderMenu(anim = '') {
             <div class="grid grid-cols-[1fr_auto_1fr] items-center px-1">
                 <span class="text-xs text-slate-500 text-left">${GAME_VERSION}</span>
                 <button
-                    onclick="confirmResetSave()"
+                    onclick="openResetAccountModal()"
                     class="text-xs text-slate-500 hover:text-rose-400 underline"
                 >
                     Resetar progresso salvo
@@ -115,20 +128,6 @@ function renderMenu(anim = '') {
             </div>
         </div>
     `;
-}
-
-function confirmResetSave() {
-    SoundFX.click();
-    openConfirmModal(
-        'Resetar Progresso?',
-        'Apagará seus Fragmentos, melhorias, cartas descobertas e recordes permanentemente.',
-        () => {
-            saveData = JSON.parse(JSON.stringify(defaultSave));
-            persistSave();
-            showToast('Progresso resetado.', 'rose');
-            render();
-        }
-    );
 }
 
 function renderCardShop(anim = '') {

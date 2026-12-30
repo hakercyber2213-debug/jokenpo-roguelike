@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private player account profile and game progression save data.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "maxLength": 128
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Display nickname chosen by the player.",
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_.-]{3,20}$"
+        },
+        "nickKey": {
+          "type": "string",
+          "description": "Lowercase normalized nickname used as key in /nicknames.",
+          "maxLength": 20,
+          "pattern": "^[a-z0-9_.-]{3,20}$"
+        },
+        "loginAlias": {
+          "type": "string",
+          "description": "Immutable opaque synthetic Firebase Auth email alias for nickname login.",
+          "maxLength": 100,
+          "pattern": "^u_[a-z0-9]+@jokenpo-roguelike[.]app$"
+        },
+        "saveData": {
+          "type": "object",
+          "description": "Serialized game progress (fragments, upgrades, valid card IDs, audio preferences, records)."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Account creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Last account update timestamp."
+        }
+      },
+      "required": ["uid", "nickname", "nickKey", "loginAlias", "saveData", "createdAt", "updatedAt"]
+    },
+    "NicknameIndex": {
+      "title": "NicknameIndex",
+      "description": "Unique 1:1 nickname registry mapping lowercase nickKey to opaque synthetic loginAlias (no PII or UID exposed).",
+      "type": "object",
+      "properties": {
+        "nickname": {
+          "type": "string",
+          "description": "Display nickname casing.",
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_.-]{3,20}$"
+        },
+        "loginAlias": {
+          "type": "string",
+          "description": "Immutable opaque synthetic Firebase Auth email alias (non-PII).",
+          "maxLength": 100,
+          "pattern": "^u_[a-z0-9]+@jokenpo-roguelike[.]app$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": ["nickname", "loginAlias", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserAccount",
+      "description": "Private player account and game save document, accessible only by its authenticated owner and bound 1:1 to /nicknames/{nickKey}."
+    },
+    "/nicknames/{nickKey}": {
+      "schema": "NicknameIndex",
+      "description": "Single-document lookup for unique 1:1 nickname enforcement and nickname-to-loginAlias resolution."
+    }
+  }
+}

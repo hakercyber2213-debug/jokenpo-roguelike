@@ -1,0 +1,283 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection users (ID: Firebase Auth UID) -> fields:
+//   uid: string (required, immutable, == userId == request.auth.uid, size <= 128)
+//   nickname: string (required, 3..20 chars matching ^[a-zA-Z0-9_.-]{3,20}$)
+//   nickKey: string (required, 3..20 chars matching ^[a-z0-9_.-]{3,20}$, == nickname.lower())
+//   loginAlias: string (required, immutable, cryptographically random non-PII alias matching ^u_[a-z0-9]+@jokenpo-roguelike[.]app$)
+//   saveData: map (required, strictly bounded progression, settings, upgrades, and whitelisted card ID lists)
+//   createdAt: timestamp (required, immutable)
+//   updatedAt: timestamp (required)
+// Collection nicknames (ID: lowercase nickKey matching ^[a-z0-9_.-]{3,20}$) -> fields:
+//   nickname: string (required, 3..20 chars matching ^[a-zA-Z0-9_.-]{3,20}$)
+//   loginAlias: string (required, immutable, non-PII alias matching ^u_[a-z0-9]+@jokenpo-roguelike[.]app$)
+//   updatedAt: timestamp (required)
+//
+// Access Matrix:
+// Collection users -> get: owner only (request.auth.uid == userId); list: denied; create: owner only with valid schema and atomic 1:1 creation of unused /nicknames/{nickKey}; update: owner only with immutable uid/loginAlias/createdAt and atomic 1:1 sync/swap of /nicknames/{nickKey}; delete: owner only with atomic removal of /nicknames/{nickKey}.
+// Collection nicknames -> get: exact single-doc lookup by valid nickKey for nickname login resolution (zero PII, no uid exposed); list: denied; create: authenticated user only with atomic 1:1 /users/{request.auth.uid}; update/delete: strictly proven owner via existing /users/{request.auth.uid} matching nickKey and loginAlias plus post-transaction 1:1 invariant.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidNickKey(key) {
+      return key is string
+        && key.size() >= 3
+        && key.size() <= 20
+        && key.matches('^[a-z0-9_.-]{3,20}$');
+    }
+
+    function isValidDisplayNick(nick) {
+      return nick is string
+        && nick.size() >= 3
+        && nick.size() <= 20
+        && nick.matches('^[a-zA-Z0-9_.-]{3,20}$');
+    }
+
+    function isValidLoginAlias(alias) {
+      return alias is string
+        && alias.size() <= 100
+        && alias.matches('^u_[a-z0-9]+@jokenpo-roguelike[.]app$');
+    }
+
+    function validCardIds() {
+      return [
+        'magnifier',
+        'spyglass',
+        'regen',
+        'true_strike',
+        'rewind',
+        'nullify',
+        'oracle',
+        'power_flame',
+        'purify',
+        'scissor_fingers',
+        'rock_curse',
+        'paper_bind',
+        'invert_mirror',
+        'gold_magnet',
+        'loaded_dice',
+        'eternal_ice',
+        'shadow_thief',
+        'golden_draw',
+        'blood_pact',
+        'tax_pardon',
+        'chaos_gale',
+        'vampire_fang',
+        'safe_bet',
+        'bluff_mask',
+        'transmute_gold',
+        'stun_bell',
+        'sticky_web',
+        'shooting_star',
+        'wild_joker',
+        'magic_pouch',
+        'piece_recharge_one',
+        'piece_recharge_all',
+        'piece_steal',
+        'boss_hand_spy',
+        'insult',
+        'calmante'
+      ];
+    }
+
+    function isValidUpgradeVal(upgrades, field, maxLvl) {
+      return (field in upgrades)
+        && upgrades[field] is int
+        && upgrades[field] >= 0
+        && upgrades[field] <= maxLvl;
+    }
+
+    function isValidUpgrades(upgrades) {
+      return upgrades is map
+        && upgrades.keys().hasOnly([
+          'vitality',
+          'strength',
+          'wallet',
+          'crit',
+          'drawMastery',
+          'pressure',
+          'vampirism',
+          'greed',
+          'pieceCap',
+          'deckCap',
+          'relicCap'
+        ])
+        && isValidUpgradeVal(upgrades, 'vitality', 10)
+        && isValidUpgradeVal(upgrades, 'strength', 10)
+        && isValidUpgradeVal(upgrades, 'wallet', 8)
+        && isValidUpgradeVal(upgrades, 'crit', 8)
+        && isValidUpgradeVal(upgrades, 'drawMastery', 8)
+        && isValidUpgradeVal(upgrades, 'pressure', 8)
+        && isValidUpgradeVal(upgrades, 'vampirism', 8)
+        && isValidUpgradeVal(upgrades, 'greed', 10)
+        && isValidUpgradeVal(upgrades, 'pieceCap', 5)
+        && isValidUpgradeVal(upgrades, 'deckCap', 7)
+        && isValidUpgradeVal(upgrades, 'relicCap', 5);
+    }
+
+    function isValidSaveData(s) {
+      return s is map
+        && s.keys().hasAll([
+          'fragments',
+          'bestFloor',
+          'totalRuns',
+          'victories',
+          'muted',
+          'musicVol',
+          'sfxVol',
+          'discoveredCards',
+          'starterCards',
+          'upgrades'
+        ])
+        && s.keys().hasOnly([
+          'fragments',
+          'bestFloor',
+          'totalRuns',
+          'victories',
+          'muted',
+          'musicVol',
+          'sfxVol',
+          'discoveredCards',
+          'starterCards',
+          'upgrades'
+        ])
+        && s.fragments is int && s.fragments >= 0 && s.fragments <= 100000000
+        && s.bestFloor is int && s.bestFloor >= 0 && s.bestFloor <= 10000
+        && s.totalRuns is int && s.totalRuns >= 0 && s.totalRuns <= 1000000
+        && s.victories is int && s.victories >= 0 && s.victories <= 1000000
+        && s.muted is bool
+        && s.musicVol is number && s.musicVol >= 0 && s.musicVol <= 1
+        && s.sfxVol is number && s.sfxVol >= 0 && s.sfxVol <= 1
+        && s.discoveredCards is list
+        && s.discoveredCards.size() <= 40
+        && s.discoveredCards.toSet().size() == s.discoveredCards.size()
+        && s.discoveredCards.hasOnly(validCardIds())
+        && s.starterCards is list
+        && s.starterCards.size() <= 3
+        && s.starterCards.toSet().size() == s.starterCards.size()
+        && s.starterCards.hasOnly(validCardIds())
+        && isValidUpgrades(s.upgrades);
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'nickname',
+          'nickKey',
+          'loginAlias',
+          'saveData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'nickname',
+          'nickKey',
+          'loginAlias',
+          'saveData',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && isValidDisplayNick(data.nickname)
+        && isValidNickKey(data.nickKey)
+        && data.nickKey == data.nickname.lower()
+        && isValidLoginAlias(data.loginAlias)
+        && isValidSaveData(data.saveData)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNickname(data, nickKey) {
+      return data.keys().hasAll(['nickname', 'loginAlias', 'updatedAt'])
+        && data.keys().hasOnly(['nickname', 'loginAlias', 'updatedAt'])
+        && isValidDisplayNick(data.nickname)
+        && nickKey == data.nickname.lower()
+        && isValidLoginAlias(data.loginAlias)
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUser(request.resource.data, userId)
+        && !exists(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey))
+        && existsAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey))
+        && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey)).data.loginAlias == request.resource.data.loginAlias
+        && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey)).data.nickname == request.resource.data.nickname;
+      allow update: if isOwner(userId)
+        && isValidUser(request.resource.data, userId)
+        && areImmutableFieldsUnchanged(['uid', 'loginAlias', 'createdAt'])
+        && (
+          (
+            request.resource.data.nickKey == resource.data.nickKey
+            && (
+              request.resource.data.nickname == resource.data.nickname
+              || (
+                existsAfter(/databases/$(database)/documents/nicknames/$(resource.data.nickKey))
+                && getAfter(/databases/$(database)/documents/nicknames/$(resource.data.nickKey)).data.nickname == request.resource.data.nickname
+              )
+            )
+          )
+          || (
+            request.resource.data.nickKey != resource.data.nickKey
+            && !exists(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey))
+            && !existsAfter(/databases/$(database)/documents/nicknames/$(resource.data.nickKey))
+            && existsAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey))
+            && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey)).data.loginAlias == resource.data.loginAlias
+            && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey)).data.nickname == request.resource.data.nickname
+          )
+        );
+      allow delete: if isOwner(userId)
+        && !existsAfter(/databases/$(database)/documents/nicknames/$(resource.data.nickKey));
+    }
+
+    match /nicknames/{nickKey} {
+      allow get: if isValidNickKey(nickKey);
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && isValidNickKey(nickKey)
+        && isValidNickname(request.resource.data, nickKey)
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickKey == nickKey
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.loginAlias == request.resource.data.loginAlias
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickname == request.resource.data.nickname;
+      allow update: if isAuthenticated()
+        && isValidNickKey(nickKey)
+        && isValidNickname(request.resource.data, nickKey)
+        && areImmutableFieldsUnchanged(['loginAlias'])
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickKey == nickKey
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.loginAlias == resource.data.loginAlias
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickKey == nickKey
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickname == request.resource.data.nickname;
+      allow delete: if isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickKey == nickKey
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.loginAlias == resource.data.loginAlias
+        && (
+          !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+          || getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickKey != nickKey
+        );
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

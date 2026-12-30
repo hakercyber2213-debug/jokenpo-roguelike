@@ -25,38 +25,110 @@ const defaultSave = {
     }
 };
 
-let saveData = loadSave();
+const accountState = {
+    ready: false,
+    loggedIn: false,
+    uid: null,
+    nickname: '',
+    nickKey: '',
+    loginAlias: '',
+    authTab: 'login',
+    busy: false,
+    error: ''
+};
 
-function loadSave() {
+function sanitizeSaveData(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const validIds = new Set(CARD_DEFS.map(c => c.id));
+    const discovered = [];
+    if (Array.isArray(src.discoveredCards)) {
+        src.discoveredCards.forEach(id => {
+            if (typeof id === 'string' && validIds.has(id) && !discovered.includes(id)) {
+                discovered.push(id);
+            }
+        });
+    }
+    const starters = [];
+    if (Array.isArray(src.starterCards)) {
+        src.starterCards.forEach(id => {
+            if (
+                typeof id === 'string' &&
+                validIds.has(id) &&
+                !starters.includes(id) &&
+                starters.length < 3
+            ) {
+                starters.push(id);
+            }
+        });
+    }
+
+    const rawUp = src.upgrades && typeof src.upgrades === 'object' ? { ...src.upgrades } : {};
+    if (typeof rawUp.foresight === 'number' && rawUp.pressure === undefined) {
+        rawUp.pressure = Math.min(8, rawUp.foresight);
+    }
+    const cleanUpgrades = {};
+    UPGRADE_DEFS.forEach(def => {
+        const val = Math.floor(Number(rawUp[def.id]) || 0);
+        cleanUpgrades[def.id] = Math.max(0, Math.min(def.maxLevel, val));
+    });
+
+    const musicVolNum = Number(src.musicVol);
+    const sfxVolNum = Number(src.sfxVol);
+
+    return {
+        fragments: Math.max(0, Math.min(100000000, Math.floor(Number(src.fragments) || 0))),
+        bestFloor: Math.max(0, Math.min(10000, Math.floor(Number(src.bestFloor) || 0))),
+        totalRuns: Math.max(0, Math.min(1000000, Math.floor(Number(src.totalRuns) || 0))),
+        victories: Math.max(0, Math.min(1000000, Math.floor(Number(src.victories) || 0))),
+        muted: !!src.muted,
+        musicVol: Number.isFinite(musicVolNum)
+            ? Math.max(0, Math.min(1, Math.round(musicVolNum * 100) / 100))
+            : 0.35,
+        sfxVol: Number.isFinite(sfxVolNum)
+            ? Math.max(0, Math.min(1, Math.round(sfxVolNum * 100) / 100))
+            : 0.6,
+        discoveredCards: discovered.slice(0, 40),
+        starterCards: starters,
+        upgrades: cleanUpgrades
+    };
+}
+
+function getScopedSaveKey() {
+    return accountState.uid ? `${SAVE_KEY}_${accountState.uid}` : SAVE_KEY;
+}
+
+let saveData = sanitizeSaveData(defaultSave);
+
+function loadLocalSaveForCurrentUser() {
     try {
-        const raw =
-            localStorage.getItem(SAVE_KEY) ||
-            localStorage.getItem('jokenpo_roguelike_save_v4');
-        if (!raw) return JSON.parse(JSON.stringify(defaultSave));
-        const parsed = JSON.parse(raw);
-        const rawUpgrades = { ...(parsed.upgrades || {}) };
-        if (typeof rawUpgrades.foresight === 'number' && rawUpgrades.pressure === undefined) {
-            rawUpgrades.pressure = Math.min(8, rawUpgrades.foresight);
-        }
-        delete rawUpgrades.foresight;
-        return {
-            ...defaultSave,
-            ...parsed,
-            discoveredCards: Array.isArray(parsed.discoveredCards)
-                ? parsed.discoveredCards
-                : [],
-            starterCards: Array.isArray(parsed.starterCards) ? parsed.starterCards : [],
-            upgrades: { ...defaultSave.upgrades, ...rawUpgrades }
-        };
+        const raw = localStorage.getItem(getScopedSaveKey());
+        if (!raw) return sanitizeSaveData(defaultSave);
+        return sanitizeSaveData(JSON.parse(raw));
     } catch (e) {
-        return JSON.parse(JSON.stringify(defaultSave));
+        return sanitizeSaveData(defaultSave);
     }
 }
 
-function persistSave() {
+function applySaveData(raw) {
+    saveData = sanitizeSaveData(raw);
+    SoundFX.muted = !!saveData.muted;
+    SoundFX.sfxVol = typeof saveData.sfxVol === 'number' ? saveData.sfxVol : 0.6;
+    MusicEngine.musicVol = typeof saveData.musicVol === 'number' ? saveData.musicVol : 0.35;
+    if (typeof syncAudioControlsUI === 'function') syncAudioControlsUI();
+}
+
+function persistSave(immediate = false) {
+    saveData = sanitizeSaveData(saveData);
     try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+        localStorage.setItem(getScopedSaveKey(), JSON.stringify(saveData));
     } catch (e) {}
+    if (
+        accountState.loggedIn &&
+        window.AccountService &&
+        typeof window.AccountService.scheduleCloudSync === 'function'
+    ) {
+        window.AccountService.scheduleCloudSync(saveData, immediate);
+    }
 }
 
 function markCardDiscovered(cardId) {
@@ -81,7 +153,7 @@ SoundFX.muted = !!saveData.muted;
 SoundFX.sfxVol = typeof saveData.sfxVol === 'number' ? saveData.sfxVol : 0.6;
 MusicEngine.musicVol = typeof saveData.musicVol === 'number' ? saveData.musicVol : 0.35;
 
-let currentScreen = 'menu';
+let currentScreen = 'auth';
 let lastRenderedScreen = null;
 let runState = null;
 let blacksmithTab = 'cards';

@@ -14,7 +14,14 @@ function render(skipTransition = false) {
 
     const anim = !skipTransition && isScreenChange ? 'animate-fade-in' : '';
 
-    if (currentScreen === 'menu') {
+    if (!accountState.loggedIn && currentScreen !== 'auth') {
+        currentScreen = 'auth';
+    }
+
+    if (currentScreen === 'auth') {
+        MusicEngine.setTheme('menu');
+        root.innerHTML = renderAuthScreen(anim);
+    } else if (currentScreen === 'menu') {
         MusicEngine.setTheme('menu');
         root.innerHTML = renderMenu(anim);
     } else if (currentScreen === 'select_char') {
