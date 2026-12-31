@@ -15,12 +15,15 @@ import {
     UserProfileDoc,
     changeAccountNickname,
     changeAccountPassword,
+    completeTransferWithNewPassword,
+    ensureTransferCode,
     fetchLeaderboard,
     flushCloudSave,
     loginWithNickname,
     logoutCloudAccount,
     registerWithNickname,
-    resetCloudAccountProgress
+    resetCloudAccountProgress,
+    verifyTransferProtocol
 } from '@/systems/account-service';
 import { awardPlayerCoins, startBossBattle } from '@/systems/combat-system';
 import {
@@ -489,6 +492,7 @@ export function applyAuthenticatedProfile(profile: UserProfileDoc): void {
     gameStore.accountState.nickKey = profile.nickKey;
     gameStore.accountState.loginAlias = profile.loginAlias;
     gameStore.accountState.countryCode = profile.countryCode;
+    gameStore.accountState.transferCode = profile.transferCode;
     gameStore.accountState.error = '';
     applySaveData(profile.saveData);
     writeLocalSave(profile.uid, gameStore.saveData);
@@ -507,6 +511,7 @@ export function applySignedOutState(errorMsg = ''): void {
     gameStore.accountState.nickKey = '';
     gameStore.accountState.loginAlias = '';
     gameStore.accountState.countryCode = 'UN';
+    gameStore.accountState.transferCode = '';
     gameStore.accountState.error = errorMsg;
     gameStore.runState = null;
     gameStore.drawerOpen = false;
@@ -514,11 +519,96 @@ export function applySignedOutState(errorMsg = ''): void {
     gameStore.leaderboardEntries = [];
     gameStore.leaderboardError = '';
     gameStore.accountModal = null;
+    gameStore.transferCodeModalOpen = false;
+    gameStore.transferCodeLoading = false;
+    gameStore.transferCodeError = '';
     gameStore.resetAccountOpen = false;
     applySaveData(defaultSave);
     gameStore.currentScreen = 'auth';
     MusicEngine.setTheme('menu');
     notifyStore();
+}
+
+export async function openTransferCodeModal(): Promise<void> {
+    if (!gameStore.accountState.loggedIn) return;
+    SoundFX.click();
+    gameStore.drawerOpen = false;
+    gameStore.transferCodeModalOpen = true;
+    gameStore.transferCodeError = '';
+    if (gameStore.accountState.transferCode) {
+        gameStore.transferCodeLoading = false;
+        notifyStore();
+        return;
+    }
+    gameStore.transferCodeLoading = true;
+    notifyStore();
+    const res = await ensureTransferCode();
+    gameStore.transferCodeLoading = false;
+    if (!res.ok || !res.transferCode) {
+        gameStore.transferCodeError =
+            res.error || 'Não foi possível carregar o protocolo de transferência.';
+    } else {
+        gameStore.accountState.transferCode = res.transferCode;
+        gameStore.transferCodeError = '';
+    }
+    notifyStore();
+}
+
+export async function submitVerifyTransferProtocol(
+    rawCode: string,
+    mode: 'login' | 'change_password'
+): Promise<{ ok: boolean; error?: string }> {
+    const requireCurrentOwner = mode === 'change_password';
+    const res = await verifyTransferProtocol(rawCode, requireCurrentOwner);
+    if (!res.ok || !res.nickname || !res.transferCode) {
+        SoundFX.error();
+        return {
+            ok: false,
+            error: res.error || 'Protocolo de transferência inválido.'
+        };
+    }
+    gameStore.transferRecoveryMode = null;
+    gameStore.mandatoryPasswordReset = {
+        transferCode: res.transferCode,
+        nickname: res.nickname,
+        requireCurrentOwner
+    };
+    SoundFX.buy();
+    notifyStore();
+    return { ok: true };
+}
+
+export async function submitMandatoryPasswordReset(
+    newPassword: string,
+    confirmPassword: string
+): Promise<{ ok: boolean; error?: string }> {
+    const active = gameStore.mandatoryPasswordReset;
+    if (!active) {
+        return { ok: false, error: 'Sessão de recuperação não encontrada.' };
+    }
+    const res = await completeTransferWithNewPassword(
+        active.transferCode,
+        newPassword,
+        confirmPassword,
+        active.requireCurrentOwner
+    );
+    if (!res.ok || !res.profile) {
+        SoundFX.error();
+        return {
+            ok: false,
+            error: res.error || 'Não foi possível definir a nova senha.'
+        };
+    }
+    gameStore.mandatoryPasswordReset = null;
+    gameStore.accountModal = null;
+    gameStore.drawerOpen = false;
+    applyAuthenticatedProfile(res.profile);
+    SoundFX.buy();
+    showToast(
+        `Senha redefinida com sucesso! Bem-vindo(a), ${res.profile.nickname}!`,
+        'emerald'
+    );
+    return { ok: true };
 }
 
 export async function refreshRanking(): Promise<void> {

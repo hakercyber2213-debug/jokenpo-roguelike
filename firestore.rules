@@ -7,6 +7,7 @@ rules_version = '2';
 //   nickKey: string (required, 3..20 chars matching ^[a-z0-9_.-]{3,20}$, == nickname.lower())
 //   loginAlias: string (required, immutable, cryptographically random non-PII alias matching ^u_[a-z0-9]+@jokenpo-roguelike[.]app$; never checked via request.auth.token.email since synthetic aliases are non-verifiable)
 //   countryCode: string (required on new accounts, optional on legacy accounts until first backfill, immutable once set, 2 uppercase ASCII letters matching ^[A-Z]{2}$)
+//   transferCode: string (optional, server-managed only; forbidden on client create and strictly immutable on client update; 48 alphanumeric chars matching ^[A-Za-z0-9]{48}$)
 //   saveData: map (required, strictly bounded progression, settings, upgrades, and whitelisted card ID lists)
 //   createdAt: timestamp (required, immutable, == request.time on create)
 //   updatedAt: timestamp (required, == request.time on write)
@@ -22,11 +23,14 @@ rules_version = '2';
 //   fragments: int (required, 0..100000000, matches /users/{userId}.saveData.fragments)
 //   totalRuns: int (required, 0..1000000, matches /users/{userId}.saveData.totalRuns)
 //   updatedAt: timestamp (required, == request.time on write)
+// Collection transfer_secrets (ID: SHA-256 hex of transferCode) -> fields:
+//   uid: string, createdAt: timestamp, updatedAt: timestamp (server-only via Admin/REST IAM, completely inaccessible from client SDK)
 //
 // Access Matrix:
-// Collection users -> get: owner only (request.auth.uid == userId); list: denied; create: owner only with valid schema, server timestamp, required countryCode, and atomic 1:1 creation of unused /nicknames/{nickKey}; update: owner only with immutable uid/loginAlias/createdAt/countryCode (once set), server timestamp, atomic 1:1 sync/swap of /nicknames/{nickKey}, and synchronized /leaderboard/{userId} when present; delete: owner only with atomic removal of /nicknames/{nickKey} and /leaderboard/{userId}.
+// Collection users -> get: owner only (request.auth.uid == userId); list: denied; create: owner only with valid schema, server timestamp, required countryCode, forbidden transferCode, and atomic 1:1 creation of unused /nicknames/{nickKey}; update: owner only with immutable uid/loginAlias/createdAt/transferCode and immutable countryCode (once non-UN), server timestamp, atomic 1:1 sync/swap of /nicknames/{nickKey}, and synchronized /leaderboard/{userId} when present; delete: owner only with atomic removal of /nicknames/{nickKey} and /leaderboard/{userId}.
 // Collection nicknames -> get: exact single-doc lookup by valid nickKey for nickname login resolution (zero PII, no uid exposed); list: denied; create: authenticated user only with atomic 1:1 /users/{request.auth.uid}; update/delete: strictly proven owner via existing /users/{request.auth.uid} matching nickKey and loginAlias plus post-transaction 1:1 invariant.
-// Collection leaderboard -> get, list: authenticated players only (no PII or loginAlias exposed, list capped at 1..100); create/update: owner only with schema validation, server timestamp, immutable countryCode, and strict 1:1 equality against post-transaction /users/{userId} (requiring countryCode in /users/{userId}); delete: owner only.
+// Collection leaderboard -> get, list: authenticated players only (no PII or loginAlias exposed, list capped at 1..100); create/update: owner only with schema validation, server timestamp, immutable countryCode (once non-UN), and strict 1:1 equality against post-transaction /users/{userId} (requiring countryCode in /users/{userId}); delete: owner only.
+// Collection transfer_secrets -> read, write: completely denied to all clients.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -66,6 +70,12 @@ service cloud.firestore {
       return code is string
         && code.size() == 2
         && code.matches('^[A-Z]{2}$');
+    }
+
+    function isValidTransferCode(code) {
+      return code is string
+        && code.size() == 48
+        && code.matches('^[A-Za-z0-9]{48}$');
     }
 
     function validCardIds() {
@@ -204,6 +214,7 @@ service cloud.firestore {
           'nickKey',
           'loginAlias',
           'countryCode',
+          'transferCode',
           'saveData',
           'createdAt',
           'updatedAt'
@@ -214,6 +225,7 @@ service cloud.firestore {
         && data.nickKey == data.nickname.lower()
         && isValidLoginAlias(data.loginAlias)
         && (!('countryCode' in data) || isValidCountryCode(data.countryCode))
+        && (!('transferCode' in data) || isValidTransferCode(data.transferCode))
         && isValidSaveData(data.saveData)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
@@ -284,14 +296,15 @@ service cloud.firestore {
         && isValidUser(request.resource.data, userId)
         && request.resource.data.createdAt == request.time
         && ('countryCode' in request.resource.data)
+        && !('transferCode' in request.resource.data)
         && !exists(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey))
         && existsAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey))
         && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey)).data.loginAlias == request.resource.data.loginAlias
         && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey)).data.nickname == request.resource.data.nickname;
       allow update: if isOwner(userId)
         && isValidUser(request.resource.data, userId)
-        && areImmutableFieldsUnchanged(['uid', 'loginAlias', 'createdAt'])
-        && (!('countryCode' in resource.data) || resource.data.countryCode == 'UN' || (('countryCode' in request.resource.data) && request.resource.data.countryCode == resource.data.countryCode))
+        && areImmutableFieldsUnchanged(['uid', 'loginAlias', 'createdAt', 'transferCode'])
+        && (!('countryCode' in resource.data) || (('countryCode' in request.resource.data) && (resource.data.countryCode == 'UN' || request.resource.data.countryCode == resource.data.countryCode)))
         && (
           !existsAfter(/databases/$(database)/documents/leaderboard/$(userId))
           || leaderboardMatchesUserData(
@@ -368,6 +381,10 @@ service cloud.firestore {
         && (resource.data.countryCode == 'UN' || areImmutableFieldsUnchanged(['countryCode']))
         && leaderboardMatchesUser(request.resource.data, userId);
       allow delete: if isOwner(userId);
+    }
+
+    match /transfer_secrets/{secretHash} {
+      allow read, write: if false;
     }
 
     match /{document=**} {

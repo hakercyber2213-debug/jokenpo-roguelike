@@ -26,7 +26,7 @@ export default function RootLayout({
                     href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap"
                 />
             </head>
-            <body className="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4 select-none">
+            <body className="min-h-[100dvh] flex flex-col items-center justify-center p-2 sm:p-4 select-none">
                 {children}
             </body>
         </html>

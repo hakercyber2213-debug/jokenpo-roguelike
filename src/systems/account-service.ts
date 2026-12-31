@@ -42,6 +42,7 @@ export interface UserProfileDoc {
     nickKey: string;
     loginAlias: string;
     countryCode: string;
+    transferCode: string;
     saveData: SaveData;
 }
 
@@ -50,6 +51,7 @@ export interface ServiceResult {
     error?: string;
     nickname?: string;
     profile?: UserProfileDoc;
+    transferCode?: string;
 }
 
 export type NickValidationResult =
@@ -216,6 +218,51 @@ export function scheduleCloudSync(
     }, 350);
 }
 
+export async function ensureTransferCode(
+    targetUser?: User | null
+): Promise<{ ok: boolean; transferCode: string; error?: string }> {
+    const user = targetUser || auth.currentUser;
+    if (!user) {
+        return {
+            ok: false,
+            transferCode: '',
+            error: 'Você precisa estar conectado.'
+        };
+    }
+    try {
+        const idToken = await user.getIdToken();
+        const res = await fetch('/api/transfer/init', {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${idToken}`,
+                'Content-Type': 'application/json'
+            },
+            cache: 'no-store'
+        });
+        const data = (await res.json()) as {
+            ok?: boolean;
+            transferCode?: string;
+            error?: string;
+        };
+        if (!res.ok || !data.ok || !data.transferCode) {
+            return {
+                ok: false,
+                transferCode: '',
+                error:
+                    data.error ||
+                    'Não foi possível obter o protocolo de transferência.'
+            };
+        }
+        return { ok: true, transferCode: data.transferCode };
+    } catch {
+        return {
+            ok: false,
+            transferCode: '',
+            error: 'Sem conexão com o servidor para carregar o protocolo.'
+        };
+    }
+}
+
 export async function loadUserProfile(user: User): Promise<UserProfileDoc | null> {
     const userPath = `users/${user.uid}`;
     try {
@@ -264,12 +311,25 @@ export async function loadUserProfile(user: User): Promise<UserProfileDoc | null
             }
         }
 
+        let transferCode =
+            typeof data.transferCode === 'string' &&
+            /^[A-Za-z0-9]{48}$/.test(data.transferCode)
+                ? data.transferCode
+                : '';
+        if (!transferCode) {
+            const initRes = await ensureTransferCode(user);
+            if (initRes.ok) {
+                transferCode = initRes.transferCode;
+            }
+        }
+
         return {
             uid: String(data.uid || user.uid),
             nickname,
             nickKey: String(data.nickKey || ''),
             loginAlias: String(data.loginAlias || user.email || ''),
             countryCode: resolvedCountry,
+            transferCode,
             saveData: cleanSave
         };
     } catch (err) {
@@ -346,6 +406,9 @@ export async function registerWithNickname(
             );
         });
 
+        const initRes = await ensureTransferCode(createdUser);
+        const transferCode = initRes.ok ? initRes.transferCode : '';
+
         return {
             ok: true,
             nickname: check.nickname,
@@ -355,6 +418,7 @@ export async function registerWithNickname(
                 nickKey: check.nickKey,
                 loginAlias,
                 countryCode,
+                transferCode,
                 saveData: freshSave
             }
         };
@@ -614,6 +678,171 @@ export async function fetchLeaderboard(): Promise<{
             entries: [],
             error: 'Não foi possível carregar o ranque agora. Tente novamente.'
         };
+    }
+}
+
+export async function verifyTransferProtocol(
+    rawCode: string,
+    requireCurrentOwner: boolean
+): Promise<ServiceResult> {
+    const code = String(rawCode || '').trim();
+    if (!/^[A-Za-z0-9]{48}$/.test(code)) {
+        return { ok: false, error: 'Protocolo de transferência inválido.' };
+    }
+    let expectedIdToken: string | undefined;
+    if (requireCurrentOwner) {
+        const currentUser = auth.currentUser;
+        if (!currentUser) {
+            return { ok: false, error: 'Você precisa estar conectado.' };
+        }
+        try {
+            expectedIdToken = await currentUser.getIdToken();
+        } catch {
+            return { ok: false, error: 'Sessão inválida. Entre novamente.' };
+        }
+    }
+
+    try {
+        const res = await fetch('/api/transfer/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                transferCode: code,
+                expectedIdToken
+            }),
+            cache: 'no-store'
+        });
+        const data = (await res.json()) as {
+            ok?: boolean;
+            nickname?: string;
+            error?: string;
+        };
+        if (!res.ok || !data.ok || !data.nickname) {
+            return {
+                ok: false,
+                error: data.error || 'Protocolo de transferência inválido.'
+            };
+        }
+        return {
+            ok: true,
+            nickname: data.nickname,
+            transferCode: code
+        };
+    } catch {
+        return {
+            ok: false,
+            error: 'Sem conexão com o servidor. Tente novamente.'
+        };
+    }
+}
+
+export async function completeTransferWithNewPassword(
+    rawCode: string,
+    newPassword: string,
+    confirmPassword: string,
+    requireCurrentOwner: boolean
+): Promise<ServiceResult> {
+    const code = String(rawCode || '').trim();
+    if (!/^[A-Za-z0-9]{48}$/.test(code)) {
+        return { ok: false, error: 'Protocolo de transferência inválido.' };
+    }
+    if (!newPassword || newPassword.length < 6) {
+        return {
+            ok: false,
+            error: 'A nova senha deve ter pelo menos 6 caracteres.'
+        };
+    }
+    if (newPassword !== confirmPassword) {
+        return { ok: false, error: 'A confirmação da nova senha não confere.' };
+    }
+
+    let expectedIdToken: string | undefined;
+    if (requireCurrentOwner) {
+        await flushCloudSave(true);
+        const currentUser = auth.currentUser;
+        if (!currentUser) {
+            return { ok: false, error: 'Você precisa estar conectado.' };
+        }
+        try {
+            expectedIdToken = await currentUser.getIdToken(true);
+        } catch {
+            return { ok: false, error: 'Sessão inválida. Entre novamente.' };
+        }
+    }
+
+    const newLoginAlias = generateLoginAlias();
+    isRegistering = true;
+    let createdUser: User | null = null;
+
+    try {
+        const cred = await createUserWithEmailAndPassword(
+            auth,
+            newLoginAlias,
+            newPassword
+        );
+        createdUser = cred.user;
+        const newIdToken = await createdUser.getIdToken();
+
+        const res = await fetch('/api/transfer/complete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                transferCode: code,
+                newIdToken,
+                expectedIdToken
+            }),
+            cache: 'no-store'
+        });
+        const data = (await res.json()) as {
+            ok?: boolean;
+            nickname?: string;
+            error?: string;
+        };
+
+        if (!res.ok || !data.ok) {
+            isRegistering = false;
+            try {
+                await deleteUser(createdUser);
+            } catch {
+                try {
+                    await signOut(auth);
+                } catch {}
+            }
+            return {
+                ok: false,
+                error:
+                    data.error ||
+                    'Não foi possível concluir a redefinição de senha.'
+            };
+        }
+
+        const profile = await loadUserProfile(createdUser);
+        if (!profile) {
+            return {
+                ok: false,
+                error: 'Senha alterada, mas houve erro ao carregar seu perfil. Faça login com a nova senha.'
+            };
+        }
+
+        return {
+            ok: true,
+            nickname: profile.nickname,
+            profile
+        };
+    } catch (err) {
+        isRegistering = false;
+        if (createdUser) {
+            try {
+                await deleteUser(createdUser);
+            } catch {
+                try {
+                    await signOut(auth);
+                } catch {}
+            }
+        }
+        return { ok: false, error: mapAuthError(err) };
+    } finally {
+        isRegistering = false;
     }
 }
 

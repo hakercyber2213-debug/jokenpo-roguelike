@@ -34,6 +34,12 @@
           "maxLength": 2,
           "pattern": "^[A-Z]{2}$"
         },
+        "transferCode": {
+          "type": "string",
+          "description": "Server-generated, unique, immutable 48-character alphanumeric account recovery protocol readable only by the owner.",
+          "maxLength": 48,
+          "pattern": "^[A-Za-z0-9]{48}$"
+        },
         "saveData": {
           "type": "object",
           "description": "Serialized game progress (fragments, upgrades, valid card IDs, audio preferences, records)."
@@ -112,6 +118,27 @@
         }
       },
       "required": ["nickname", "countryCode", "bestFloor", "victories", "fragments", "totalRuns", "updatedAt"]
+    },
+    "TransferSecret": {
+      "title": "TransferSecret",
+      "description": "Server-only lookup mapping SHA-256(transferCode) to account owner UID; all client reads and writes are denied.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Current Firebase Auth UID owning this transfer protocol.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp when the transfer protocol was generated."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp of last ownership migration."
+        }
+      },
+      "required": ["uid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -126,6 +153,10 @@
     "/leaderboard/{userId}": {
       "schema": "LeaderboardEntry",
       "description": "Authenticated-readable player ranking entry strictly bound to the owner's /users/{userId} document."
+    },
+    "/transfer_secrets/{secretHash}": {
+      "schema": "TransferSecret",
+      "description": "Server-only collection mapping SHA-256(transferCode) to account UID; completely denied to all client SDK access."
     }
   }
 }

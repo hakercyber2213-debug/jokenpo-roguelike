@@ -1,8 +1,9 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import AudioButton from '@/components/AudioButton';
 import { setAuthTab, submitAuthForm } from '@/systems/progression-system';
+import { setTransferRecoveryMode } from '@/systems/store';
 import { AccountState } from '@/types/game';
 
 interface AuthScreenProps {
@@ -19,6 +20,15 @@ export default function AuthScreen({
     const [nickname, setNickname] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    const [showTransferHint, setShowTransferHint] = useState(false);
+
+    useEffect(() => {
+        if (accountState.authTab === 'register') {
+            setShowTransferHint(false);
+        } else if (accountState.error === 'Nickname ou senha inválidos.') {
+            setShowTransferHint(true);
+        }
+    }, [accountState.authTab, accountState.error]);
 
     if (!accountState.ready) {
         return (
@@ -143,6 +153,16 @@ export default function AuthScreen({
                             onChange={e => setPassword(e.target.value)}
                             className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-purple-400 focus:outline-none text-sm text-white placeholder-slate-500"
                         />
+                        {!isRegister && showTransferHint && (
+                            <button
+                                id="login-transfer-protocol-btn"
+                                type="button"
+                                onClick={() => setTransferRecoveryMode('login')}
+                                className="mt-1.5 inline-block text-xs text-slate-400 hover:text-purple-300 underline bg-transparent border-0 p-0 cursor-pointer"
+                            >
+                                inserir protocolo de transferência
+                            </button>
+                        )}
                     </div>
 
                     {isRegister && (

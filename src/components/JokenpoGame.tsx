@@ -36,6 +36,8 @@ import {
     setResetAccountModalOpen,
     setSkillInfoModalOpen,
     setTalkModalOpen,
+    setTransferCodeModalOpen,
+    setTransferRecoveryMode,
     subscribeGameStore
 } from '@/systems/store';
 
@@ -45,6 +47,11 @@ export default function JokenpoGame() {
         getGameSnapshot,
         getGameSnapshot
     );
+
+    const screen =
+        !state.accountState.loggedIn && state.currentScreen !== 'auth'
+            ? 'auth'
+            : state.currentScreen;
 
     useEffect(() => {
         const unsubAuth = subscribeToAuthState(
@@ -58,6 +65,18 @@ export default function JokenpoGame() {
     }, []);
 
     useEffect(() => {
+        if (screen === 'menu') {
+            document.body.classList.add('menu-no-scroll');
+            window.scrollTo({ top: 0 });
+        } else {
+            document.body.classList.remove('menu-no-scroll');
+        }
+        return () => {
+            document.body.classList.remove('menu-no-scroll');
+        };
+    }, [screen]);
+
+    useEffect(() => {
         const unlock = () => {
             MusicEngine.unlockAndStart();
         };
@@ -66,7 +85,12 @@ export default function JokenpoGame() {
         };
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
-                if (gameStore.resetAccountOpen) setResetAccountModalOpen(false);
+                if (gameStore.mandatoryPasswordReset) return;
+                if (gameStore.transferRecoveryMode) setTransferRecoveryMode(null);
+                else if (gameStore.transferCodeModalOpen)
+                    setTransferCodeModalOpen(false);
+                else if (gameStore.resetAccountOpen)
+                    setResetAccountModalOpen(false);
                 else if (gameStore.accountModal) setAccountActionModal(null);
                 else if (gameStore.drawerOpen) setAccountDrawerOpen(false);
                 else if (gameStore.rankingOpen) setRankingModalOpen(false);
@@ -94,6 +118,9 @@ export default function JokenpoGame() {
                 Boolean(gameStore.confirmModal) ||
                 gameStore.drawerOpen ||
                 Boolean(gameStore.accountModal) ||
+                gameStore.transferCodeModalOpen ||
+                Boolean(gameStore.transferRecoveryMode) ||
+                Boolean(gameStore.mandatoryPasswordReset) ||
                 gameStore.resetAccountOpen;
             if (anyModalOpen) return;
 
@@ -111,11 +138,6 @@ export default function JokenpoGame() {
             window.removeEventListener('keydown', handleKeyDown);
         };
     }, []);
-
-    const screen =
-        !state.accountState.loggedIn && state.currentScreen !== 'auth'
-            ? 'auth'
-            : state.currentScreen;
 
     return (
         <>

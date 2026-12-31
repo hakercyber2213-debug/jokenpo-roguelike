@@ -184,6 +184,7 @@ export interface AccountState {
     nickKey: string;
     loginAlias: string;
     countryCode: string;
+    transferCode: string;
     authTab: 'login' | 'register';
     busy: boolean;
     error: string;

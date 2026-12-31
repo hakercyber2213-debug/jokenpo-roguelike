@@ -17,10 +17,13 @@ import {
     forgeCard,
     forgeRelic,
     handleLogoutAccount,
+    openTransferCodeModal,
     refreshRanking,
     submitChangeNickname,
     submitChangePassword,
-    submitResetAccount
+    submitMandatoryPasswordReset,
+    submitResetAccount,
+    submitVerifyTransferProtocol
 } from '@/systems/progression-system';
 import {
     GameSnapshot,
@@ -42,6 +45,9 @@ import {
     setSfxVolume,
     setSkillInfoModalOpen,
     setTalkModalOpen,
+    setTransferCodeModalOpen,
+    setTransferRecoveryMode,
+    showToast,
     toggleMuteAudio
 } from '@/systems/store';
 
@@ -71,6 +77,11 @@ export default function GameModals({ state }: GameModalsProps) {
         confirmModal,
         drawerOpen,
         accountModal,
+        transferCodeModalOpen,
+        transferCodeLoading,
+        transferCodeError,
+        transferRecoveryMode,
+        mandatoryPasswordReset,
         resetAccountOpen,
         audioOpen,
         toasts,
@@ -83,6 +94,19 @@ export default function GameModals({ state }: GameModalsProps) {
     const [confPass, setConfPass] = useState('');
     const [accountFormErr, setAccountFormErr] = useState('');
     const [accountFormBusy, setAccountFormBusy] = useState(false);
+    const [wrongCurPass, setWrongCurPass] = useState(false);
+
+    const [revealTransferCode, setRevealTransferCode] = useState(false);
+    const [copiedTransferCode, setCopiedTransferCode] = useState(false);
+
+    const [recoveryInput, setRecoveryInput] = useState('');
+    const [recoveryErr, setRecoveryErr] = useState('');
+    const [recoveryBusy, setRecoveryBusy] = useState(false);
+
+    const [mandatoryNewPass, setMandatoryNewPass] = useState('');
+    const [mandatoryConfPass, setMandatoryConfPass] = useState('');
+    const [mandatoryErr, setMandatoryErr] = useState('');
+    const [mandatoryBusy, setMandatoryBusy] = useState(false);
 
     const [resetWord, setResetWord] = useState('');
     const [resetErr, setResetErr] = useState('');
@@ -93,14 +117,40 @@ export default function GameModals({ state }: GameModalsProps) {
             setNewNick(accountState.nickname);
             setAccountFormErr('');
             setAccountFormBusy(false);
+            setWrongCurPass(false);
         } else if (accountModal === 'password') {
             setCurPass('');
             setNewPass('');
             setConfPass('');
             setAccountFormErr('');
             setAccountFormBusy(false);
+            setWrongCurPass(false);
         }
     }, [accountModal, accountState.nickname]);
+
+    useEffect(() => {
+        if (!transferCodeModalOpen) {
+            setRevealTransferCode(false);
+            setCopiedTransferCode(false);
+        }
+    }, [transferCodeModalOpen]);
+
+    useEffect(() => {
+        if (transferRecoveryMode) {
+            setRecoveryInput('');
+            setRecoveryErr('');
+            setRecoveryBusy(false);
+        }
+    }, [transferRecoveryMode]);
+
+    useEffect(() => {
+        if (mandatoryPasswordReset) {
+            setMandatoryNewPass('');
+            setMandatoryConfPass('');
+            setMandatoryErr('');
+            setMandatoryBusy(false);
+        }
+    }, [mandatoryPasswordReset]);
 
     useEffect(() => {
         if (resetAccountOpen) {
@@ -127,7 +177,71 @@ export default function GameModals({ state }: GameModalsProps) {
         setAccountFormErr('');
         const res = await submitChangePassword(curPass, newPass, confPass);
         setAccountFormBusy(false);
-        if (!res.ok) setAccountFormErr(res.error || 'Erro ao alterar senha.');
+        if (!res.ok) {
+            const errMsg = res.error || 'Erro ao alterar senha.';
+            setAccountFormErr(errMsg);
+            if (errMsg === 'Senha atual incorreta.') {
+                setWrongCurPass(true);
+            }
+        }
+    };
+
+    const onCopyTransferCode = async () => {
+        const code = accountState.transferCode;
+        if (!code) return;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(code);
+            } else {
+                const area = document.createElement('textarea');
+                area.value = code;
+                area.setAttribute('readonly', '');
+                area.style.position = 'fixed';
+                area.style.opacity = '0';
+                document.body.appendChild(area);
+                area.select();
+                document.execCommand('copy');
+                document.body.removeChild(area);
+            }
+            setCopiedTransferCode(true);
+            showToast(
+                'Protocolo copiado para a área de transferência!',
+                'emerald'
+            );
+            setTimeout(() => setCopiedTransferCode(false), 2200);
+        } catch {
+            showToast('Não foi possível copiar automaticamente.', 'rose');
+        }
+    };
+
+    const onSubmitRecoveryCode = async (e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (recoveryBusy || !transferRecoveryMode) return;
+        setRecoveryBusy(true);
+        setRecoveryErr('');
+        const res = await submitVerifyTransferProtocol(
+            recoveryInput,
+            transferRecoveryMode
+        );
+        setRecoveryBusy(false);
+        if (!res.ok) {
+            setRecoveryErr(res.error || 'Protocolo de transferência inválido.');
+        }
+    };
+
+    const onSubmitMandatoryPassword = async (e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (mandatoryBusy) return;
+        setMandatoryBusy(true);
+        setMandatoryErr('');
+        const res = await submitMandatoryPasswordReset(
+            mandatoryNewPass,
+            mandatoryConfPass
+        );
+        setMandatoryBusy(false);
+        if (!res.ok) {
+            setMandatoryErr(res.error || 'Erro ao definir nova senha.');
+        }
     };
 
     const onConfirmReset = async () => {
@@ -1074,6 +1188,15 @@ export default function GameModals({ state }: GameModalsProps) {
                                     <span>Mudar Senha</span>
                                 </button>
                                 <button
+                                    id="drawer-transfer-protocol-btn"
+                                    type="button"
+                                    onClick={() => void openTransferCodeModal()}
+                                    className="btn-arcade w-full py-3 px-4 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-amber-500/40 text-amber-200 font-bold text-xs sm:text-sm flex items-center gap-2.5"
+                                >
+                                    <span>🔐</span>
+                                    <span>Protocolo de Transferência</span>
+                                </button>
+                                <button
                                     type="button"
                                     onClick={() => setResetAccountModalOpen(true)}
                                     className="btn-arcade w-full py-3 px-4 rounded-2xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/50 text-rose-200 font-bold text-xs sm:text-sm flex items-center gap-2.5"
@@ -1172,15 +1295,31 @@ export default function GameModals({ state }: GameModalsProps) {
                                     </div>
                                 )}
                                 <form onSubmit={onSubmitPassword} className="space-y-3">
-                                    <input
-                                        type="password"
-                                        required
-                                        autoComplete="current-password"
-                                        placeholder="Senha atual"
-                                        value={curPass}
-                                        onChange={e => setCurPass(e.target.value)}
-                                        className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-purple-400 focus:outline-none text-sm text-white"
-                                    />
+                                    <div>
+                                        <input
+                                            type="password"
+                                            required
+                                            autoComplete="current-password"
+                                            placeholder="Senha atual"
+                                            value={curPass}
+                                            onChange={e => setCurPass(e.target.value)}
+                                            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-purple-400 focus:outline-none text-sm text-white"
+                                        />
+                                        {wrongCurPass && (
+                                            <button
+                                                id="change-pass-transfer-protocol-btn"
+                                                type="button"
+                                                onClick={() =>
+                                                    setTransferRecoveryMode(
+                                                        'change_password'
+                                                    )
+                                                }
+                                                className="mt-1.5 inline-block text-xs text-slate-400 hover:text-purple-300 underline bg-transparent border-0 p-0 cursor-pointer"
+                                            >
+                                                inserir protocolo de transferência
+                                            </button>
+                                        )}
+                                    </div>
                                     <input
                                         type="password"
                                         required
@@ -1222,6 +1361,290 @@ export default function GameModals({ state }: GameModalsProps) {
                                 </form>
                             </>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {transferCodeModalOpen && accountState.loggedIn && (
+                <div
+                    id="transfer-code-modal"
+                    className="fixed inset-0 z-[56] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+                    onClick={() => setTransferCodeModalOpen(false)}
+                >
+                    <div
+                        className="bg-panel border-2 border-amber-500/50 rounded-3xl p-6 max-w-md w-full shadow-2xl glow-gold animate-pop-in"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3 mb-3">
+                            <div>
+                                <h3 className="font-display text-lg font-bold text-amber-300 flex items-center gap-2">
+                                    <span>🔐</span>
+                                    <span>Protocolo de Transferência</span>
+                                </h3>
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                    Código único e permanente da conta{' '}
+                                    <span className="text-white font-bold">
+                                        {accountState.nickname}
+                                    </span>
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setTransferCodeModalOpen(false)}
+                                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold shrink-0"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        {transferCodeLoading ? (
+                            <div className="py-6 text-center text-xs text-slate-300">
+                                Carregando seu protocolo de transferência...
+                            </div>
+                        ) : transferCodeError ? (
+                            <div
+                                role="alert"
+                                className="mb-4 px-3 py-2.5 rounded-xl bg-rose-950/80 border border-rose-500/60 text-rose-200 text-xs font-semibold"
+                            >
+                                ⚠️ {transferCodeError}
+                            </div>
+                        ) : (
+                            <div className="mb-4">
+                                <div className="flex items-center gap-2 bg-slate-950 border border-amber-500/40 rounded-2xl px-3 py-2.5">
+                                    <div
+                                        id="transfer-code-display"
+                                        className={`flex-1 min-w-0 font-mono text-xs leading-relaxed break-all ${
+                                            revealTransferCode
+                                                ? 'text-amber-200 select-all'
+                                                : 'text-slate-400 tracking-wider select-none'
+                                        }`}
+                                    >
+                                        {revealTransferCode
+                                            ? accountState.transferCode
+                                            : '*'.repeat(
+                                                  Math.max(
+                                                      32,
+                                                      accountState.transferCode.length || 48
+                                                  )
+                                              )}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                            id="toggle-transfer-code-btn"
+                                            type="button"
+                                            onClick={() =>
+                                                setRevealTransferCode(prev => !prev)
+                                            }
+                                            title={
+                                                revealTransferCode
+                                                    ? 'Ocultar protocolo'
+                                                    : 'Mostrar protocolo'
+                                            }
+                                            aria-label={
+                                                revealTransferCode
+                                                    ? 'Ocultar protocolo'
+                                                    : 'Mostrar protocolo'
+                                            }
+                                            className="btn-arcade w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center"
+                                        >
+                                            {revealTransferCode ? (
+                                                <svg
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    className="w-4 h-4 text-amber-300"
+                                                >
+                                                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                                                    <circle cx="12" cy="12" r="3" />
+                                                </svg>
+                                            ) : (
+                                                <svg
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="2"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    className="w-4 h-4 text-slate-300"
+                                                >
+                                                    <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a21.77 21.77 0 0 1 5.06-5.94" />
+                                                    <path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c6.5 0 10 7 10 7a21.8 21.8 0 0 1-3.17 4.49" />
+                                                    <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                                                    <line x1="2" y1="2" x2="22" y2="22" />
+                                                </svg>
+                                            )}
+                                        </button>
+                                        <button
+                                            id="copy-transfer-code-btn"
+                                            type="button"
+                                            onClick={() => void onCopyTransferCode()}
+                                            disabled={!accountState.transferCode}
+                                            title="Copiar protocolo"
+                                            aria-label="Copiar protocolo"
+                                            className="btn-arcade w-9 h-9 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 flex items-center justify-center text-sm font-bold"
+                                        >
+                                            {copiedTransferCode ? '✓' : '📋'}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="p-3.5 rounded-2xl bg-amber-950/35 border border-amber-500/40 text-amber-100 text-xs leading-relaxed mb-4">
+                            <div className="font-extrabold text-amber-300 mb-1">
+                                ⚠️ Guarde em um local seguro!
+                            </div>
+                            <p>
+                                É muito importante salvar este protocolo em um local seguro
+                                e privado. Ele é único da sua conta, nunca muda e pode ser
+                                usado para redefinir sua senha caso você a esqueça. Nunca
+                                compartilhe este código com ninguém.
+                            </p>
+                        </div>
+
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setTransferCodeModalOpen(false)}
+                                className="btn-arcade px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+                            >
+                                Fechar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {transferRecoveryMode && (
+                <div
+                    id="transfer-recovery-modal"
+                    className="fixed inset-0 z-[58] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+                    onClick={() => setTransferRecoveryMode(null)}
+                >
+                    <div
+                        className="bg-panel border-2 border-purple-500/60 rounded-3xl p-6 max-w-md w-full shadow-2xl glow-purple animate-pop-in"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <h3 className="font-display text-lg font-bold text-white mb-1 flex items-center gap-2">
+                            <span>🔐</span>
+                            <span>Inserir Protocolo de Transferência</span>
+                        </h3>
+                        <p className="text-xs text-slate-300 mb-4 leading-relaxed">
+                            Cole abaixo o protocolo de transferência da sua conta. Após a
+                            validação, você precisará definir uma nova senha obrigatória.
+                        </p>
+                        {recoveryErr && (
+                            <div
+                                role="alert"
+                                className="mb-3 px-3 py-2 rounded-xl bg-rose-950/80 border border-rose-500/60 text-rose-200 text-xs font-semibold"
+                            >
+                                ⚠️ {recoveryErr}
+                            </div>
+                        )}
+                        <form onSubmit={onSubmitRecoveryCode} className="space-y-3">
+                            <textarea
+                                id="transfer-recovery-input"
+                                required
+                                rows={3}
+                                autoComplete="off"
+                                spellCheck={false}
+                                placeholder="Cole aqui o seu protocolo de transferência"
+                                value={recoveryInput}
+                                onChange={e => setRecoveryInput(e.target.value)}
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-purple-400 focus:outline-none font-mono text-xs text-white placeholder-slate-500 resize-none"
+                            />
+                            <div className="flex justify-end gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setTransferRecoveryMode(null)}
+                                    disabled={recoveryBusy}
+                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    id="transfer-recovery-submit"
+                                    type="submit"
+                                    disabled={recoveryBusy}
+                                    className="btn-arcade px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold"
+                                >
+                                    {recoveryBusy
+                                        ? 'Validando...'
+                                        : 'Validar Protocolo'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {mandatoryPasswordReset && (
+                <div
+                    id="mandatory-password-modal"
+                    className="fixed inset-0 z-[59] flex items-center justify-center bg-black/90 backdrop-blur-md p-4"
+                >
+                    <div className="bg-panel border-2 border-amber-400/70 rounded-3xl p-6 max-w-sm w-full shadow-2xl glow-gold animate-pop-in">
+                        <div className="text-3xl mb-2">🔑</div>
+                        <h3 className="font-display text-lg font-bold text-amber-300 mb-1">
+                            Definir Nova Senha Obrigatória
+                        </h3>
+                        <p className="text-xs text-slate-300 mb-4 leading-relaxed">
+                            Protocolo validado para{' '}
+                            <span className="text-white font-extrabold">
+                                {mandatoryPasswordReset.nickname}
+                            </span>
+                            . Para concluir o acesso, você precisa criar uma nova senha
+                            que substituirá a antiga. Seu protocolo de transferência
+                            continuará o mesmo.
+                        </p>
+                        {mandatoryErr && (
+                            <div
+                                role="alert"
+                                className="mb-3 px-3 py-2 rounded-xl bg-rose-950/80 border border-rose-500/60 text-rose-200 text-xs font-semibold"
+                            >
+                                ⚠️ {mandatoryErr}
+                            </div>
+                        )}
+                        <form
+                            onSubmit={onSubmitMandatoryPassword}
+                            className="space-y-3"
+                        >
+                            <input
+                                id="mandatory-new-password"
+                                type="password"
+                                required
+                                minLength={6}
+                                autoComplete="new-password"
+                                placeholder="Nova senha (mín. 6 caracteres)"
+                                value={mandatoryNewPass}
+                                onChange={e => setMandatoryNewPass(e.target.value)}
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm text-white"
+                            />
+                            <input
+                                id="mandatory-confirm-password"
+                                type="password"
+                                required
+                                minLength={6}
+                                autoComplete="new-password"
+                                placeholder="Confirmar nova senha"
+                                value={mandatoryConfPass}
+                                onChange={e => setMandatoryConfPass(e.target.value)}
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none text-sm text-white"
+                            />
+                            <button
+                                id="mandatory-password-submit"
+                                type="submit"
+                                disabled={mandatoryBusy}
+                                className="btn-arcade w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-sm shadow-lg"
+                            >
+                                {mandatoryBusy
+                                    ? 'Salvando nova senha...'
+                                    : 'Salvar Nova Senha e Entrar'}
+                            </button>
+                        </form>
                     </div>
                 </div>
             )}

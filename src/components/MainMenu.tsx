@@ -16,8 +16,8 @@ interface MainMenuProps {
 
 export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
     return (
-        <div className="w-full max-w-xl mx-auto animate-fade-in py-4">
-            <div className="flex items-center justify-between gap-1.5 sm:gap-2 mb-6 px-0.5 sm:px-1">
+        <div className="w-full max-w-xl mx-auto animate-fade-in">
+            <div className="flex items-center justify-between gap-1.5 sm:gap-2 mb-4 px-0.5 sm:px-1">
                 <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                     <button
                         id="menu-drawer-btn"
@@ -54,7 +54,7 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                 </div>
             </div>
 
-            <div className="bg-panel/90 border border-slate-800/90 rounded-3xl p-6 sm:p-8 text-center shadow-2xl glow-purple mb-4 relative overflow-hidden">
+            <div className="bg-panel/90 border border-slate-800/90 rounded-3xl p-5 sm:p-8 text-center shadow-2xl glow-purple mb-3.5 relative overflow-hidden">
                 <div className="absolute -top-24 -right-24 w-52 h-52 bg-purple-600/20 rounded-full blur-3xl pointer-events-none" />
                 <div className="absolute -bottom-24 -left-24 w-52 h-52 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
 
@@ -74,19 +74,19 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                     <span className="block text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-purple-300 to-cyan-300">
                         JOKENPÔ
                     </span>
-                    <span className="inline-flex items-baseline justify-center gap-1.5">
+                    <span className="relative inline-block">
                         <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-purple-300 to-cyan-300">
                             ROGUELIKE
                         </span>
                         <span
                             id="game-version-badge"
-                            className="font-sans text-[11px] sm:text-xs font-bold tracking-normal text-slate-400"
+                            className="absolute left-full bottom-0.5 sm:bottom-1 ml-1.5 whitespace-nowrap font-sans text-[11px] sm:text-xs font-bold tracking-normal text-slate-400"
                         >
                             {GAME_VERSION}
                         </span>
                     </span>
                 </h1>
-                <p className="font-display text-xs sm:text-sm tracking-widest text-slate-400 uppercase mb-6">
+                <p className="font-display text-xs sm:text-sm tracking-widest text-slate-400 uppercase mb-5">
                     A Torre dos Bosses
                 </p>
 
@@ -94,7 +94,7 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                     <button
                         type="button"
                         onClick={() => goToScreen('select_char')}
-                        className="btn-arcade w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-rose-600 text-white font-extrabold text-base sm:text-lg shadow-xl glow-purple flex items-center justify-center gap-2"
+                        className="btn-arcade w-full py-3.5 sm:py-4 px-6 rounded-2xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-rose-600 text-white font-extrabold text-base sm:text-lg shadow-xl glow-purple flex items-center justify-center gap-2"
                     >
                         <span>⚔️</span>
                         <span>Jogar — Escolher Herói</span>
@@ -120,7 +120,7 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 mb-2">
+            <div className="grid grid-cols-3 gap-2.5">
                 <div className="bg-panel/80 border border-slate-800 rounded-2xl p-3 text-center">
                     <div className="text-[11px] text-slate-400">Melhor Andar</div>
                     <div className="text-sm font-bold text-cyan-300">

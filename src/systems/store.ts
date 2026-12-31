@@ -31,6 +31,13 @@ import {
 } from '@/types/game';
 
 export type AccountActionMode = 'nickname' | 'password' | null;
+export type TransferRecoveryMode = 'login' | 'change_password' | null;
+
+export interface MandatoryPasswordResetState {
+    transferCode: string;
+    nickname: string;
+    requireCurrentOwner: boolean;
+}
 
 export interface ConfirmModalConfig {
     icon: string;
@@ -62,6 +69,11 @@ export interface GameSnapshot {
     confirmModal: ConfirmModalConfig | null;
     drawerOpen: boolean;
     accountModal: AccountActionMode;
+    transferCodeModalOpen: boolean;
+    transferCodeLoading: boolean;
+    transferCodeError: string;
+    transferRecoveryMode: TransferRecoveryMode;
+    mandatoryPasswordReset: MandatoryPasswordResetState | null;
     resetAccountOpen: boolean;
     audioOpen: boolean;
     toasts: ToastItem[];
@@ -89,6 +101,7 @@ export const gameStore: GameSnapshot = {
         nickKey: '',
         loginAlias: '',
         countryCode: 'UN',
+        transferCode: '',
         authTab: 'login',
         busy: false,
         error: ''
@@ -110,6 +123,11 @@ export const gameStore: GameSnapshot = {
     confirmModal: null,
     drawerOpen: false,
     accountModal: null,
+    transferCodeModalOpen: false,
+    transferCodeLoading: false,
+    transferCodeError: '',
+    transferRecoveryMode: null,
+    mandatoryPasswordReset: null,
     resetAccountOpen: false,
     audioOpen: false,
     toasts: [],
@@ -544,6 +562,35 @@ export function setAccountActionModal(mode: AccountActionMode): void {
         gameStore.drawerOpen = false;
     }
     gameStore.accountModal = mode;
+    notifyStore();
+}
+
+export function setTransferCodeModalOpen(open: boolean): void {
+    if (open) {
+        SoundFX.click();
+        gameStore.drawerOpen = false;
+    }
+    gameStore.transferCodeModalOpen = open;
+    if (!open) {
+        gameStore.transferCodeError = '';
+    }
+    notifyStore();
+}
+
+export function setTransferRecoveryMode(mode: TransferRecoveryMode): void {
+    if (mode) {
+        SoundFX.click();
+        gameStore.accountModal = null;
+        gameStore.drawerOpen = false;
+    }
+    gameStore.transferRecoveryMode = mode;
+    notifyStore();
+}
+
+export function setMandatoryPasswordReset(
+    config: MandatoryPasswordResetState | null
+): void {
+    gameStore.mandatoryPasswordReset = config;
     notifyStore();
 }
 
