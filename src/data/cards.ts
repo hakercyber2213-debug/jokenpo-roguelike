@@ -212,13 +212,13 @@ export const CARD_DEFS: CardDef[] = [
     },
     {
         id: 'tax_pardon',
-        name: 'Perdão Fiscal',
-        icon: '📃',
+        name: 'Saco de Moedas',
+        icon: '💰',
         rarity: 'Comum',
         price: 18,
         fragPrice: 26,
-        desc: 'Zera toda a sua Dívida e concede +10 moedas.',
-        descUpgraded: 'Zera toda a sua Dívida e concede +18 moedas.',
+        desc: 'Concede +15 moedas imediatamente para sua carteira.',
+        descUpgraded: 'Concede +26 moedas imediatamente para sua carteira.',
         color: 'border-emerald-400/60 bg-emerald-950/40'
     },
     {

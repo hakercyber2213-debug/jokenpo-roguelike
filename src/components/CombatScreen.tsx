@@ -22,6 +22,7 @@ import { promptAbandonRun } from '@/systems/progression-system';
 import {
     setDeckModalOpen,
     setRelicsModalOpen,
+    setSkillInfoModalOpen,
     setTalkModalOpen
 } from '@/systems/store';
 import {
@@ -283,9 +284,11 @@ export default function CombatScreen({
     const playerFloats = floatingTexts.filter(f => f.target === 'player');
     const coinFloats = floatingTexts.filter(f => f.target === 'coins');
 
+    const maxBet = Math.min(50, runState.coins);
+    const minBet = maxBet > 0 ? 1 : 0;
     const betNote =
-        runState.debt > 0
-            ? `Dívida: ${runState.debt} 🪙`
+        runState.coins <= 0
+            ? 'Sem moedas para apostar'
             : runState.bossCoins <= 0
               ? 'Boss sem moedas!'
               : '';
@@ -666,14 +669,6 @@ export default function CombatScreen({
                                 </span>
                             ))}
                         </span>
-                        {runState.debt > 0 && (
-                            <span
-                                id="cmb-debt-badge"
-                                className="px-1.5 py-0.5 rounded-md bg-rose-600/25 border border-rose-500/50 text-rose-300 font-bold"
-                            >
-                                Dív: {runState.debt}
-                            </span>
-                        )}
                         <span
                             id="cmb-buff-badges"
                             className="flex flex-wrap justify-end gap-1"
@@ -779,24 +774,40 @@ export default function CombatScreen({
                         </div>
                     )}
 
-                    <div className="grid grid-cols-2 gap-1 mt-0.5">
-                        <button
-                            id="cmb-skill-btn"
-                            type="button"
-                            onClick={useCharacterSkill}
-                            disabled={
-                                runState.skillUsesLeft <= 0 || runState.isAnimating
-                            }
-                            title={`${c.skillName}: ${c.skillDesc}`}
-                            className="btn-arcade py-1.5 px-1 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-[9px] sm:text-[10px] font-extrabold truncate shadow"
-                        >
-                            {c.skillIcon} Esp. ({runState.skillUsesLeft})
-                        </button>
+                    <div className="flex flex-col gap-1.5 mt-1">
+                        <div className="flex items-stretch rounded-xl overflow-hidden bg-gradient-to-r from-purple-600 to-indigo-600 shadow-lg border border-purple-400/40">
+                            <button
+                                id="cmb-skill-btn"
+                                type="button"
+                                onClick={useCharacterSkill}
+                                disabled={
+                                    runState.skillUsesLeft <= 0 || runState.isAnimating
+                                }
+                                className="btn-arcade flex-1 py-2.5 px-2.5 text-white text-[11px] sm:text-xs font-extrabold truncate flex items-center justify-center gap-1.5"
+                            >
+                                <span>{c.skillIcon}</span>
+                                <span className="truncate">
+                                    Especial ({runState.skillUsesLeft})
+                                </span>
+                            </button>
+                            <button
+                                id="cmb-skill-help-btn"
+                                type="button"
+                                onClick={() => setSkillInfoModalOpen(true)}
+                                title={`Descrição: ${c.skillName}`}
+                                aria-label="Ver descrição da Habilidade Especial"
+                                className="w-8 sm:w-9 shrink-0 bg-indigo-950/60 hover:bg-indigo-900/80 border-l border-purple-300/30 flex items-center justify-center transition"
+                            >
+                                <span className="w-5 h-5 rounded-full bg-white/15 border border-purple-200/70 text-[11px] font-black text-purple-100 flex items-center justify-center leading-none">
+                                    ?
+                                </span>
+                            </button>
+                        </div>
                         <button
                             type="button"
                             onClick={() => setTalkModalOpen(true)}
                             disabled={runState.isAnimating}
-                            className="btn-arcade py-1.5 px-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-200 text-[9px] sm:text-[10px] font-bold truncate"
+                            className="btn-arcade w-full py-1.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-200 text-[10px] sm:text-xs font-bold truncate"
                         >
                             💬 Falar
                         </button>
@@ -883,7 +894,9 @@ export default function CombatScreen({
                         <button
                             type="button"
                             onClick={() => adjustBet(-1)}
-                            disabled={runState.isAnimating}
+                            disabled={
+                                runState.isAnimating || runState.bet <= minBet
+                            }
                             className="btn-arcade w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm"
                         >
                             −
@@ -897,7 +910,9 @@ export default function CombatScreen({
                         <button
                             type="button"
                             onClick={() => adjustBet(1)}
-                            disabled={runState.isAnimating}
+                            disabled={
+                                runState.isAnimating || runState.bet >= maxBet
+                            }
                             className="btn-arcade w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm"
                         >
                             +
@@ -942,9 +957,6 @@ export default function CombatScreen({
                                     }
                                     className={`btn-arcade relative py-3 px-1.5 rounded-2xl bg-gradient-to-b ${style} border-2 ${isCursed ? 'cursed-btn' : ''} flex flex-col items-center justify-center gap-0.5 shadow-lg`}
                                 >
-                                    <span className="absolute top-1 left-1.5 text-[9px] font-bold text-slate-400">
-                                        [{MOVES[mKey].key}]
-                                    </span>
                                     <span
                                         className={`absolute top-1 right-1 text-[9px] font-black px-1.5 py-0.5 rounded-full border ${countCls}`}
                                     >

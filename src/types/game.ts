@@ -210,7 +210,6 @@ export interface RoundSnapshot {
     playerHp: number;
     bossHp: number;
     coins: number;
-    debt: number;
     bossCoins: number;
     combo: number;
     turnNumber: number;
@@ -325,7 +324,6 @@ export interface RunState {
     baseAtk: number;
     baseCrit: number;
     coins: number;
-    debt: number;
     bet: number;
     phoenixUsed: boolean;
     relics: RelicInstance[];

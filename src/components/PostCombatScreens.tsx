@@ -15,7 +15,6 @@ import {
     goToScreen,
     openBossChest,
     openMerchant,
-    payDebtAtMerchant,
     rerollMerchant
 } from '@/systems/progression-system';
 import {
@@ -205,11 +204,6 @@ export function MerchantScreen({
                     <span className="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-extrabold">
                         🪙 {runState.coins}
                     </span>
-                    {runState.debt > 0 && (
-                        <span className="px-2 py-0.5 rounded-lg bg-rose-600/25 text-rose-300 text-xs font-bold">
-                            Dívida: {runState.debt}
-                        </span>
-                    )}
                 </div>
                 <div className="flex items-center gap-1.5">
                     <button
@@ -291,22 +285,6 @@ export function MerchantScreen({
                         <span>Trocar ({m.rerollCost} 🪙)</span>
                     </button>
                 </div>
-
-                {runState.debt > 0 && (
-                    <div className="mt-2.5 flex items-center justify-between p-2.5 rounded-xl bg-rose-950/40 border border-rose-500/40">
-                        <span className="text-xs text-rose-300 font-bold">
-                            Dívida de Jogo: {runState.debt} 🪙
-                        </span>
-                        <button
-                            type="button"
-                            onClick={payDebtAtMerchant}
-                            disabled={runState.coins <= 0}
-                            className="btn-arcade px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
-                        >
-                            Pagar Dívida
-                        </button>
-                    </div>
-                )}
             </div>
 
             <div className="mb-3.5">

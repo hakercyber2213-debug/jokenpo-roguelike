@@ -2,9 +2,6 @@
 
 import AudioButton from '@/components/AudioButton';
 import { GAME_VERSION } from '@/config/version';
-import { CARD_DEFS } from '@/data/cards';
-import { CHARACTERS } from '@/data/characters';
-import { RELIC_POOL } from '@/data/relics';
 import { goToScreen } from '@/systems/progression-system';
 import {
     setAccountDrawerOpen,
@@ -64,19 +61,9 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                 <h1 className="font-display text-3xl sm:text-5xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-purple-300 to-cyan-300 mb-1">
                     JOKENPÔ ROGUELIKE
                 </h1>
-                <p className="font-display text-xs sm:text-sm tracking-widest text-slate-400 uppercase mb-4">
+                <p className="font-display text-xs sm:text-sm tracking-widest text-slate-400 uppercase mb-6">
                     A Torre dos Bosses
                 </p>
-
-                <div className="inline-flex flex-wrap justify-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/80 border border-slate-700/80 text-[11px] font-bold text-slate-300 mb-6">
-                    <span className="text-amber-300">{CHARACTERS.length} Heróis</span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-cyan-300">{CARD_DEFS.length} Cartas (+1)</span>
-                    <span className="text-slate-600">•</span>
-                    <span className="text-purple-300">
-                        {RELIC_POOL.length} Relíquias (+1)
-                    </span>
-                </div>
 
                 <div className="flex flex-col gap-2.5 max-w-sm mx-auto">
                     <button

@@ -150,8 +150,8 @@ export const RELIC_POOL: RelicDef[] = [
         name: 'Contrato de Anistia',
         icon: '📝',
         price: 48,
-        desc: 'Reduz pela metade (50%) toda nova Dívida acumulada.',
-        descUpgraded: 'Reduz em 75% toda nova Dívida acumulada.'
+        desc: 'Reduz pela metade (50%) as moedas perdidas em apostas derrotadas.',
+        descUpgraded: 'Reduz em 75% as moedas perdidas em apostas derrotadas.'
     },
     {
         id: 'endless_flask',

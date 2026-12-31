@@ -301,6 +301,7 @@ export function buyMerchantRelic(index: number): void {
         return;
     }
     run.coins -= item.finalPrice;
+    run.bet = Math.min(run.bet, run.coins);
     item.sold = true;
     SoundFX.buy();
     showToast(`Relíquia comprada: ${item.icon} ${item.name}`, 'purple');
@@ -317,6 +318,7 @@ export function buyMerchantCard(index: number): void {
         return;
     }
     run.coins -= item.finalPrice;
+    run.bet = Math.min(run.bet, run.coins);
     item.sold = true;
     SoundFX.buy();
     showToast(`Carta comprada: ${item.icon} ${item.name}`, 'emerald');
@@ -333,22 +335,12 @@ export function buyMerchantHeal(): void {
         return;
     }
     run.coins -= m.healCost;
+    run.bet = Math.min(run.bet, run.coins);
     m.healUsed = true;
     const heal = Math.round(run.playerMaxHp * 0.35);
     run.playerHp = Math.min(run.playerMaxHp, run.playerHp + heal);
     SoundFX.cardMagic();
     showToast(`+${heal} HP restaurado!`, 'emerald');
-    notifyStore();
-}
-
-export function payDebtAtMerchant(): void {
-    const run = gameStore.runState;
-    if (!run || run.debt <= 0 || run.coins <= 0) return;
-    const pay = Math.min(run.coins, run.debt);
-    run.coins -= pay;
-    run.debt -= pay;
-    SoundFX.buy();
-    showToast(`Quitou ${pay} de Dívida!`, 'emerald');
     notifyStore();
 }
 
@@ -361,6 +353,7 @@ export function rerollMerchant(): void {
         return;
     }
     run.coins -= m.rerollCost;
+    run.bet = Math.min(run.bet, run.coins);
     const disc = getMerchantDiscount(run);
     m.rerollCost += 8;
     m.relicItems = pickMerchantRelics(disc);
@@ -393,6 +386,7 @@ export function forgeCard(uid: number): void {
         return;
     }
     run.coins -= cost;
+    run.bet = Math.min(run.bet, run.coins);
     card.upgraded = true;
     SoundFX.forge();
     showToast(`🔨 ${card.name} +1 forjada com sucesso!`, 'amber');
@@ -410,6 +404,7 @@ export function forgeRelic(uid: number): void {
         return;
     }
     run.coins -= cost;
+    run.bet = Math.min(run.bet, run.coins);
     relic.upgraded = true;
     SoundFX.forge();
     showToast(`🔨 ${relic.name} +1 forjada com sucesso!`, 'amber');

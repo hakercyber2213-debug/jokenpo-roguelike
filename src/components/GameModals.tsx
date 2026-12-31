@@ -37,6 +37,7 @@ import {
     setRelicsModalOpen,
     setResetAccountModalOpen,
     setSfxVolume,
+    setSkillInfoModalOpen,
     setTalkModalOpen,
     toggleMuteAudio
 } from '@/systems/store';
@@ -54,6 +55,7 @@ export default function GameModals({ state }: GameModalsProps) {
         deckOpen,
         relicsOpen,
         talkOpen,
+        skillInfoOpen,
         blacksmithOpen,
         blacksmithTab,
         discardCardOpen,
@@ -767,6 +769,57 @@ export default function GameModals({ state }: GameModalsProps) {
                                     </button>
                                 );
                             })}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {skillInfoOpen && runState && (
+                <div
+                    id="skill-info-modal"
+                    className="fixed inset-0 z-[53] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+                    onClick={() => setSkillInfoModalOpen(false)}
+                >
+                    <div
+                        className="bg-panel border-2 border-purple-500/60 rounded-3xl w-full max-w-sm p-5 shadow-2xl glow-purple animate-pop-in"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3 mb-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-2xl shrink-0 shadow">
+                                    {runState.character.skillIcon}
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="text-[10px] uppercase tracking-wider text-purple-300 font-bold">
+                                        Habilidade Especial • {runState.character.name}
+                                    </div>
+                                    <h3 className="font-display font-bold text-base sm:text-lg text-white leading-tight">
+                                        {runState.character.skillName}
+                                    </h3>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSkillInfoModalOpen(false)}
+                                className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold shrink-0"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-200 leading-relaxed bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 mb-4">
+                            {runState.character.skillDesc}
+                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-purple-300">
+                                Usos restantes nesta luta: {runState.skillUsesLeft}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setSkillInfoModalOpen(false)}
+                                className="btn-arcade px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold"
+                            >
+                                Entendi
+                            </button>
                         </div>
                     </div>
                 </div>

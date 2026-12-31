@@ -39,54 +39,51 @@ import {
     ScaledBoss
 } from '@/types/game';
 
+export function clampBetToCoins(): void {
+    const run = gameStore.runState;
+    if (!run) return;
+    const maxBet = Math.min(50, run.coins);
+    if (maxBet <= 0) {
+        run.bet = 0;
+    } else if (run.bet > maxBet) {
+        run.bet = maxBet;
+    } else if (run.bet < 1) {
+        run.bet = Math.min(3, maxBet);
+    }
+}
+
 export function adjustBet(delta: number): void {
     const run = gameStore.runState;
     if (!run || run.isAnimating) return;
-    const next = Math.max(1, Math.min(50, run.bet + delta));
+    const maxBet = Math.min(50, run.coins);
+    const minBet = maxBet > 0 ? 1 : 0;
+    const next = Math.max(minBet, Math.min(maxBet, run.bet + delta));
     if (next === run.bet) return;
     run.bet = next;
     SoundFX.click();
     notifyStore();
 }
 
-export function awardPlayerCoins(amount: number): {
-    paidDebt: number;
-    netCoins: number;
-} {
+export function awardPlayerCoins(amount: number): { netCoins: number } {
     const run = gameStore.runState;
-    if (!run || amount <= 0) return { paidDebt: 0, netCoins: 0 };
-    let paidDebt = 0;
-    let rem = amount;
-    if (run.debt > 0) {
-        paidDebt = Math.min(run.debt, rem);
-        run.debt -= paidDebt;
-        rem -= paidDebt;
+    if (!run || amount <= 0) return { netCoins: 0 };
+    const hadZero = run.coins <= 0;
+    run.coins += amount;
+    if (hadZero && run.bet === 0) {
+        run.bet = Math.min(3, run.coins);
     }
-    run.coins += rem;
-    return { paidDebt, netCoins: rem };
+    return { netCoins: amount };
 }
 
-export function chargePlayerCoins(
-    amount: number,
-    allowDebt = true
-): { lostCoins: number; addedDebt: number } {
+export function chargePlayerCoins(amount: number): { lostCoins: number } {
     const run = gameStore.runState;
-    if (!run || amount <= 0) return { lostCoins: 0, addedDebt: 0 };
-    if (run.coins >= amount) {
-        run.coins -= amount;
-        return { lostCoins: amount, addedDebt: 0 };
-    }
-    const lostCoins = run.coins;
-    let missing = amount - run.coins;
-    run.coins = 0;
-    let addedDebt = 0;
-    if (allowDebt) {
-        const debtKeepMult = getRelicVal(run, 'amnesty_contract', 0.5, 0.25, 1.0);
-        missing = Math.ceil(missing * debtKeepMult);
-        run.debt += missing;
-        addedDebt = missing;
-    }
-    return { lostCoins, addedDebt };
+    if (!run || amount <= 0 || run.coins <= 0) return { lostCoins: 0 };
+    const lossMult = getRelicVal(run, 'amnesty_contract', 0.5, 0.25, 1.0);
+    const adjusted = lossMult < 1 ? Math.floor(amount * lossMult) : amount;
+    const lostCoins = Math.min(run.coins, Math.max(0, adjusted));
+    run.coins -= lostCoins;
+    clampBetToCoins();
+    return { lostCoins };
 }
 
 export function getBossForFloor(floor: number): ScaledBoss {
@@ -173,6 +170,7 @@ export function triggerBossActiveSkill(): void {
         const stolen = Math.min(run.coins, 6);
         run.coins = Math.max(0, run.coins - stolen);
         run.bossCoins += stolen;
+        clampBetToCoins();
         showToast(`👺 Goblin usou Mão Leve! Roubou ${stolen} 🪙!`, 'rose');
     } else if (b.id === 'golem') {
         run.petrifiedHand = true;
@@ -325,6 +323,7 @@ export function startBossBattle(floor: number): void {
         showToast('🧐 Monóculo do Sábio revelou a passiva do Boss!', 'purple');
     }
 
+    clampBetToCoins();
     prepareNextTurn(false);
     gameStore.currentScreen = 'combat';
     MusicEngine.setTheme(bossObj.id);
@@ -363,8 +362,7 @@ export function createNewRun(charId: CharacterDef['id']): void {
         baseAtk: char.atk + gameStore.saveData.upgrades.strength * 3,
         baseCrit: char.crit + gameStore.saveData.upgrades.crit * 5,
         coins: startCoins,
-        debt: 0,
-        bet: 5,
+        bet: Math.min(3, startCoins),
         phoenixUsed: false,
         relics: [],
         cards: starterDeck,
@@ -698,7 +696,7 @@ export function executeMagicCard(
                 run.playerHp = s.playerHp;
                 run.bossHp = s.bossHp;
                 run.coins = s.coins;
-                run.debt = s.debt;
+                clampBetToCoins();
                 run.bossCoins = s.bossCoins;
                 run.combo = s.combo;
                 run.turnNumber = s.turnNumber;
@@ -902,12 +900,13 @@ export function executeMagicCard(
             if (run.bossHp <= 0) bossDied = true;
             break;
         }
-        case 'tax_pardon':
-            run.debt = 0;
-            run.coins += up ? 18 : 10;
-            sub = `Dívida zerada +${up ? 18 : 10} 🪙!`;
+        case 'tax_pardon': {
+            const gain = up ? 26 : 15;
+            awardPlayerCoins(gain);
+            sub = `+${gain} 🪙 adicionadas!`;
             SoundFX.coinGain();
             break;
+        }
         case 'chaos_gale': {
             const dmg = up ? 16 : 8;
             run.bossRandomTurns = up ? 3 : 2;
@@ -943,6 +942,7 @@ export function executeMagicCard(
             const gain = up ? 16 : 10;
             if (run.coins >= cost) {
                 run.coins -= cost;
+                clampBetToCoins();
                 run.tempAtkBonus += gain;
                 sub = `-${cost} 🪙 → +${gain} ATK nesta luta!`;
                 SoundFX.buy();
@@ -1122,7 +1122,6 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
         playerHp: run.playerHp,
         bossHp: run.bossHp,
         coins: run.coins,
-        debt: run.debt,
         bossCoins: run.bossCoins,
         combo: run.combo,
         turnNumber: run.turnNumber,
@@ -1255,12 +1254,14 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
         result = run.goldenDrawTurns > 0 ? 'win' : 'draw';
     }
 
+    clampBetToCoins();
+    const activeBet = run.bet;
+
     let dmgToBoss = 0;
     let dmgToPlayer = 0;
     let reflectedDmg = 0;
     let coinsWon = 0;
     let coinsLost = 0;
-    let debtAdded = 0;
     let healPlayer = 0;
     let healBoss = 0;
     let isCrit = false;
@@ -1343,7 +1344,7 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
         }
         dmgToBoss = Math.max(1, Math.round(dmg));
 
-        let betWin = run.bet;
+        let betWin = activeBet;
         if (run.safeBetMult > 0) betWin *= run.safeBetMult;
         if (run.doubleBetActive) betWin *= 2;
         betWin += getRelicVal(run, 'gambler_crown', 3, 6, 0);
@@ -1430,9 +1431,8 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
             const dieChance = getRelicVal(run, 'fortune_die', 0.25, 0.45, 0);
             const avoidedCoinLoss = dieChance > 0 && Math.random() < dieChance;
             if (!avoidedCoinLoss) {
-                const charge = chargePlayerCoins(run.bet, true);
+                const charge = chargePlayerCoins(activeBet);
                 coinsLost = charge.lostCoins;
-                debtAdded = charge.addedDebt;
             }
             const drawTag =
                 activeDrawMult > 1 ? ` (${activeDrawMult.toFixed(1)}x)` : '';
@@ -1453,6 +1453,16 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
         } else {
             run.drawsInFight += 1;
             run.drawStreak += 1;
+            if (run.drawStreak >= 2) {
+                const incMult = getRelicVal(run, 'serenity_incense', 0.6, 0.35, 1.0);
+                const pHalfGain = Math.max(1, Math.round((25 * incMult) / 2));
+                const bHalfGain = Math.max(
+                    1,
+                    Math.round((25 + (gameStore.saveData.upgrades.pressure || 0) * 4) / 2)
+                );
+                run.playerPressure = Math.min(100, run.playerPressure + pHalfGain);
+                run.bossPressure = Math.min(100, run.bossPressure + bHalfGain);
+            }
             const nextPower = getDrawPowerMult(run).toFixed(1);
             msg = `EMPATE! Poder Acumulado: ${nextPower}x`;
             const drawDmg =
@@ -1555,7 +1565,7 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
             else {
                 SoundFX.lose();
                 triggerScreenShake();
-                if (coinsLost > 0 || debtAdded > 0) {
+                if (coinsLost > 0) {
                     setTimeout(() => SoundFX.coinLose(), 80);
                 }
             }
@@ -1603,12 +1613,8 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
         if (coinsWon > 0) {
             spawnFloatingText('coins', `+${coinsWon}🪙`, 'text-amber-300 text-xs');
         }
-        if (coinsLost > 0 || debtAdded > 0) {
-            spawnFloatingText(
-                'coins',
-                `-${coinsLost + debtAdded}🪙`,
-                'text-rose-400 text-xs'
-            );
+        if (coinsLost > 0) {
+            spawnFloatingText('coins', `-${coinsLost}🪙`, 'text-rose-400 text-xs');
         }
     }, 360);
 

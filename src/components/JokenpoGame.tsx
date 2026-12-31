@@ -33,6 +33,7 @@ import {
     setDeckModalOpen,
     setRelicsModalOpen,
     setResetAccountModalOpen,
+    setSkillInfoModalOpen,
     setTalkModalOpen,
     subscribeGameStore
 } from '@/systems/store';
@@ -70,6 +71,7 @@ export default function JokenpoGame() {
                 else if (gameStore.deckOpen) setDeckModalOpen(false);
                 else if (gameStore.relicsOpen) setRelicsModalOpen(false);
                 else if (gameStore.talkOpen) setTalkModalOpen(false);
+                else if (gameStore.skillInfoOpen) setSkillInfoModalOpen(false);
                 else if (gameStore.blacksmithOpen) setBlacksmithModalOpen(false);
                 else if (gameStore.audioOpen) setAudioPopoverOpen(false);
                 return;
@@ -81,6 +83,7 @@ export default function JokenpoGame() {
                 gameStore.deckOpen ||
                 gameStore.relicsOpen ||
                 gameStore.talkOpen ||
+                gameStore.skillInfoOpen ||
                 gameStore.blacksmithOpen ||
                 gameStore.discardCardOpen ||
                 gameStore.discardRelicOpen ||

@@ -48,6 +48,7 @@ export interface GameSnapshot {
     deckOpen: boolean;
     relicsOpen: boolean;
     talkOpen: boolean;
+    skillInfoOpen: boolean;
     blacksmithOpen: boolean;
     blacksmithTab: 'cards' | 'relics';
     discardCardOpen: boolean;
@@ -90,6 +91,7 @@ export const gameStore: GameSnapshot = {
     deckOpen: false,
     relicsOpen: false,
     talkOpen: false,
+    skillInfoOpen: false,
     blacksmithOpen: false,
     blacksmithTab: 'cards',
     discardCardOpen: false,
@@ -450,6 +452,13 @@ export function setTalkModalOpen(open: boolean): void {
     if (open && (!gameStore.runState || gameStore.runState.isAnimating)) return;
     if (open) SoundFX.click();
     gameStore.talkOpen = open;
+    notifyStore();
+}
+
+export function setSkillInfoModalOpen(open: boolean): void {
+    if (open && !gameStore.runState) return;
+    if (open) SoundFX.click();
+    gameStore.skillInfoOpen = open;
     notifyStore();
 }
 

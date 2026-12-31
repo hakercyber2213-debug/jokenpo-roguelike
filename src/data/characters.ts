@@ -11,7 +11,7 @@ export const CHARACTERS: CharacterDef[] = [
         hp: 120,
         atk: 19,
         crit: 5,
-        coins: 25,
+        coins: 30,
         skillName: 'Bastião Inabalável',
         skillIcon: '🛡️',
         skillDesc:
@@ -40,7 +40,7 @@ export const CHARACTERS: CharacterDef[] = [
         hp: 95,
         atk: 21,
         crit: 18,
-        coins: 25,
+        coins: 30,
         skillName: 'Tiro Certeiro',
         skillIcon: '🎯',
         skillDesc:
@@ -66,7 +66,7 @@ export const CHARACTERS: CharacterDef[] = [
         hp: 90,
         atk: 20,
         crit: 8,
-        coins: 25,
+        coins: 30,
         skillName: 'Sifão Arcano',
         skillIcon: '✨',
         skillDesc:
@@ -95,7 +95,7 @@ export const CHARACTERS: CharacterDef[] = [
         hp: 95,
         atk: 20,
         crit: 12,
-        coins: 40,
+        coins: 45,
         skillName: 'Saque Sombrio',
         skillIcon: '💰',
         skillDesc:
@@ -121,7 +121,7 @@ export const CHARACTERS: CharacterDef[] = [
         hp: 110,
         atk: 18,
         crit: 8,
-        coins: 25,
+        coins: 30,
         skillName: 'Palma do Equilíbrio',
         skillIcon: '☯️',
         skillDesc:
