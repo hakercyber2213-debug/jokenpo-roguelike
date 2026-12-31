@@ -57,12 +57,16 @@ export interface GameSnapshot {
     relicsOpen: boolean;
     talkOpen: boolean;
     skillInfoOpen: boolean;
+    battleHistoryOpen: boolean;
+    activeEffectsOpen: boolean;
     rankingOpen: boolean;
     leaderboardLoading: boolean;
     leaderboardError: string;
     leaderboardEntries: LeaderboardEntry[];
     blacksmithOpen: boolean;
     blacksmithTab: 'cards' | 'relics';
+    merchantSellOpen: boolean;
+    merchantSellTab: 'cards' | 'relics';
     discardCardOpen: boolean;
     discardRelicOpen: boolean;
     pieceChoice: PieceChoiceConfig | null;
@@ -111,12 +115,16 @@ export const gameStore: GameSnapshot = {
     relicsOpen: false,
     talkOpen: false,
     skillInfoOpen: false,
+    battleHistoryOpen: false,
+    activeEffectsOpen: false,
     rankingOpen: false,
     leaderboardLoading: false,
     leaderboardError: '',
     leaderboardEntries: [],
     blacksmithOpen: false,
     blacksmithTab: 'cards',
+    merchantSellOpen: false,
+    merchantSellTab: 'cards',
     discardCardOpen: false,
     discardRelicOpen: false,
     pieceChoice: null,
@@ -497,6 +505,20 @@ export function setSkillInfoModalOpen(open: boolean): void {
     notifyStore();
 }
 
+export function setBattleHistoryModalOpen(open: boolean): void {
+    if (open && !gameStore.runState) return;
+    if (open) SoundFX.click();
+    gameStore.battleHistoryOpen = open;
+    notifyStore();
+}
+
+export function setActiveEffectsModalOpen(open: boolean): void {
+    if (open && !gameStore.runState) return;
+    if (open) SoundFX.click();
+    gameStore.activeEffectsOpen = open;
+    notifyStore();
+}
+
 export function setRankingModalOpen(open: boolean): void {
     if (open) SoundFX.click();
     gameStore.rankingOpen = open;
@@ -512,6 +534,19 @@ export function setBlacksmithModalOpen(open: boolean): void {
 
 export function setBlacksmithTab(tab: 'cards' | 'relics'): void {
     gameStore.blacksmithTab = tab;
+    SoundFX.click();
+    notifyStore();
+}
+
+export function setMerchantSellModalOpen(open: boolean): void {
+    if (open && !gameStore.runState) return;
+    if (open) SoundFX.click();
+    gameStore.merchantSellOpen = open;
+    notifyStore();
+}
+
+export function setMerchantSellTab(tab: 'cards' | 'relics'): void {
+    gameStore.merchantSellTab = tab;
     SoundFX.click();
     notifyStore();
 }

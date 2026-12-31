@@ -20,6 +20,7 @@ import {
 import {
     setBlacksmithModalOpen,
     setDeckModalOpen,
+    setMerchantSellModalOpen,
     setRelicsModalOpen
 } from '@/systems/store';
 import { RunState, SaveData } from '@/types/game';
@@ -243,7 +244,7 @@ export function MerchantScreen({
                     &ldquo;{m.quote}&rdquo;
                 </p>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button
                         type="button"
                         onClick={buyMerchantHeal}
@@ -273,9 +274,19 @@ export function MerchantScreen({
 
                     <button
                         type="button"
+                        id="merchant-sell-btn"
+                        onClick={() => setMerchantSellModalOpen(true)}
+                        className="btn-arcade p-2.5 rounded-xl text-xs font-extrabold bg-emerald-950/70 hover:bg-emerald-900/70 border border-amber-400/50 text-amber-200 flex items-center justify-center gap-1.5 shadow"
+                    >
+                        <span>💰</span>
+                        <span>Vender Itens</span>
+                    </button>
+
+                    <button
+                        type="button"
                         onClick={rerollMerchant}
                         disabled={!canReroll}
-                        className={`btn-arcade p-2.5 rounded-xl text-xs font-bold col-span-2 sm:col-span-1 flex items-center justify-center gap-1.5 ${
+                        className={`btn-arcade p-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${
                             canReroll
                                 ? 'bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200'
                                 : 'bg-slate-800 text-slate-500'

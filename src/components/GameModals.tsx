@@ -7,11 +7,14 @@ import { countryCodeToFlag } from '@/lib/country';
 import {
     getCardDesc,
     getCardForgeCost,
+    getCardSellPrice,
     getMaxDeckSize,
     getMaxRelicSize,
     getRelicDesc,
-    getRelicForgeCost
+    getRelicForgeCost,
+    getRelicSellPrice
 } from '@/state/save-utils';
+import { getActiveEffects } from '@/systems/active-effects';
 import { sendPlayerPhrase, useMagicCard } from '@/systems/combat-system';
 import {
     forgeCard,
@@ -19,6 +22,8 @@ import {
     handleLogoutAccount,
     openTransferCodeModal,
     refreshRanking,
+    sellMerchantCard,
+    sellMerchantRelic,
     submitChangeNickname,
     submitChangePassword,
     submitMandatoryPasswordReset,
@@ -34,10 +39,14 @@ import {
     selectPieceChoice,
     setAccountActionModal,
     setAccountDrawerOpen,
+    setActiveEffectsModalOpen,
     setAudioPopoverOpen,
+    setBattleHistoryModalOpen,
     setBlacksmithModalOpen,
     setBlacksmithTab,
     setDeckModalOpen,
+    setMerchantSellModalOpen,
+    setMerchantSellTab,
     setMusicVolume,
     setRankingModalOpen,
     setRelicsModalOpen,
@@ -50,9 +59,14 @@ import {
     showToast,
     toggleMuteAudio
 } from '@/systems/store';
+import { ActionKey, BattleLogEntry } from '@/types/game';
 
 interface GameModalsProps {
     state: GameSnapshot;
+}
+
+function formatActionLabel(act: ActionKey): string {
+    return act === 'skip' ? '⏭️ Pulou' : `${MOVES[act].emoji} ${MOVES[act].name}`;
 }
 
 export default function GameModals({ state }: GameModalsProps) {
@@ -65,12 +79,16 @@ export default function GameModals({ state }: GameModalsProps) {
         relicsOpen,
         talkOpen,
         skillInfoOpen,
+        battleHistoryOpen,
+        activeEffectsOpen,
         rankingOpen,
         leaderboardLoading,
         leaderboardError,
         leaderboardEntries,
         blacksmithOpen,
         blacksmithTab,
+        merchantSellOpen,
+        merchantSellTab,
         discardCardOpen,
         discardRelicOpen,
         pieceChoice,
@@ -790,6 +808,431 @@ export default function GameModals({ state }: GameModalsProps) {
                     </div>
                 </div>
             )}
+
+            {merchantSellOpen && runState && (
+                <div
+                    id="merchant-sell-modal"
+                    className="fixed inset-0 z-[52] flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-2 sm:p-4"
+                    onClick={() => setMerchantSellModalOpen(false)}
+                >
+                    <div
+                        className="bg-panel border-2 border-amber-400/60 rounded-3xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl glow-gold animate-pop-in overflow-hidden"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-gradient-to-r from-emerald-950/90 via-slate-900 to-amber-950/80">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-11 h-11 rounded-2xl bg-slate-950 border border-amber-400/60 flex items-center justify-center text-2xl shrink-0">
+                                    💰
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="font-display font-bold text-base sm:text-lg text-amber-300 truncate">
+                                        Vender ao Mercador
+                                    </h3>
+                                    <p className="text-[11px] italic text-emerald-200/90 truncate">
+                                        &ldquo;Compro suas cartas e relíquias por um bom
+                                        preço em moedas!&rdquo;
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/50 text-xs font-extrabold text-amber-300">
+                                    🪙 {runState.coins}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => setMerchantSellModalOpen(false)}
+                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 p-3 bg-slate-900/70 border-b border-slate-800">
+                            <button
+                                type="button"
+                                onClick={() => setMerchantSellTab('cards')}
+                                className={`py-2 px-3 rounded-xl font-bold text-xs transition ${
+                                    merchantSellTab === 'cards'
+                                        ? 'bg-cyan-500 text-slate-950 shadow'
+                                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                }`}
+                            >
+                                🃏 Vender Cartas ({runState.cards.length})
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setMerchantSellTab('relics')}
+                                className={`py-2 px-3 rounded-xl font-bold text-xs transition ${
+                                    merchantSellTab === 'relics'
+                                        ? 'bg-amber-500 text-slate-950 shadow'
+                                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                                }`}
+                            >
+                                ✨ Vender Relíquias ({runState.relics.length})
+                            </button>
+                        </div>
+
+                        <div className="p-3 sm:p-4 overflow-y-auto space-y-2.5">
+                            {merchantSellTab === 'cards' ? (
+                                runState.cards.length === 0 ? (
+                                    <div className="text-center py-8 text-slate-400 text-sm">
+                                        Você não possui cartas mágicas para vender.
+                                    </div>
+                                ) : (
+                                    runState.cards.map(c => {
+                                        const value = getCardSellPrice(c);
+                                        const rStyle = (
+                                            RARITY_STYLES[c.rarity] ||
+                                            RARITY_STYLES.Comum
+                                        ).badge;
+                                        return (
+                                            <div
+                                                key={c.uid}
+                                                className={`rounded-2xl border ${c.upgraded ? 'upgraded-card' : 'border-slate-700'} bg-slate-900/90 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+                                            >
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                                        <span className="text-2xl">
+                                                            {c.icon}
+                                                        </span>
+                                                        <span className="font-bold text-sm text-white">
+                                                            {c.name}
+                                                            {c.upgraded && (
+                                                                <span className="text-amber-300">
+                                                                    {' '}
+                                                                    +1
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                        <span
+                                                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${rStyle}`}
+                                                        >
+                                                            {c.rarity}
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-xs text-slate-300 leading-snug">
+                                                        {getCardDesc(c)}
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        sellMerchantCard(c.uid)
+                                                    }
+                                                    className="btn-arcade shrink-0 px-4 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-950 shadow"
+                                                >
+                                                    💰 Vender (+{value} 🪙)
+                                                </button>
+                                            </div>
+                                        );
+                                    })
+                                )
+                            ) : runState.relics.length === 0 ? (
+                                <div className="text-center py-8 text-slate-400 text-sm">
+                                    Você não possui relíquias para vender.
+                                </div>
+                            ) : (
+                                runState.relics.map(r => {
+                                    const value = getRelicSellPrice(r);
+                                    return (
+                                        <div
+                                            key={r.uid}
+                                            className={`rounded-2xl border ${r.upgraded ? 'upgraded-card' : 'border-slate-700'} bg-slate-900/90 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                                    <span className="text-2xl">
+                                                        {r.icon}
+                                                    </span>
+                                                    <span className="font-bold text-sm text-white">
+                                                        {r.name}
+                                                        {r.upgraded && (
+                                                            <span className="text-amber-300">
+                                                                {' '}
+                                                                +1
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                </div>
+                                                <div className="text-xs text-slate-300 leading-snug">
+                                                    {getRelicDesc(r)}
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    sellMerchantRelic(r.uid)
+                                                }
+                                                className="btn-arcade shrink-0 px-4 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-950 shadow"
+                                            >
+                                                💰 Vender (+{value} 🪙)
+                                            </button>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {battleHistoryOpen && runState && (() => {
+                const grouped: Array<{ turn: number; entries: BattleLogEntry[] }> =
+                    [];
+                runState.battleLog.forEach(entry => {
+                    const last = grouped[grouped.length - 1];
+                    if (last && last.turn === entry.turn) {
+                        last.entries.push(entry);
+                    } else {
+                        grouped.push({ turn: entry.turn, entries: [entry] });
+                    }
+                });
+
+                return (
+                    <div
+                        id="battle-history-modal"
+                        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-3"
+                        onClick={() => setBattleHistoryModalOpen(false)}
+                    >
+                        <div
+                            className="bg-panel border border-cyan-500/40 rounded-3xl w-full max-w-lg max-h-[82vh] flex flex-col shadow-2xl glow-cyan animate-pop-in overflow-hidden"
+                            onClick={e => e.stopPropagation()}
+                        >
+                            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900/80">
+                                <div className="min-w-0">
+                                    <h3 className="font-display font-bold text-sm sm:text-base text-cyan-300 truncate">
+                                        📜 Histórico da Batalha
+                                    </h3>
+                                    <p className="text-[11px] text-slate-400 truncate">
+                                        Contra {runState.boss.displayName} • Turno atual:{' '}
+                                        {runState.turnNumber}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setBattleHistoryModalOpen(false)}
+                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold shrink-0"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                            <div className="p-3 sm:p-4 overflow-y-auto space-y-3">
+                                {grouped.length === 0 ? (
+                                    <div className="text-center py-8 text-slate-400 text-sm">
+                                        Nenhuma ação registrada nesta batalha ainda.
+                                    </div>
+                                ) : (
+                                    grouped.map(group => (
+                                        <div
+                                            key={group.turn}
+                                            className="rounded-2xl bg-slate-900/80 border border-slate-800 p-3 space-y-2"
+                                        >
+                                            <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                                                <span className="font-display font-bold text-xs text-amber-300">
+                                                    Turno {group.turn}
+                                                </span>
+                                                <span className="text-[10px] text-slate-500 font-semibold">
+                                                    {group.entries.length} evento(s)
+                                                </span>
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                {group.entries.map(item => {
+                                                    if (item.kind === 'move') {
+                                                        const boxStyle =
+                                                            item.res === 'win'
+                                                                ? 'border-emerald-500/45 bg-emerald-950/30'
+                                                                : item.res === 'lose'
+                                                                  ? 'border-rose-500/45 bg-rose-950/30'
+                                                                  : 'border-slate-700 bg-slate-950/60';
+                                                        const resText =
+                                                            item.res === 'win'
+                                                                ? 'text-emerald-300'
+                                                                : item.res === 'lose'
+                                                                  ? 'text-rose-300'
+                                                                  : 'text-slate-300';
+                                                        return (
+                                                            <div
+                                                                key={item.id}
+                                                                className={`rounded-xl border px-2.5 py-2 ${boxStyle}`}
+                                                            >
+                                                                <div className="flex items-center justify-between gap-2 text-xs">
+                                                                    <span className="text-rose-200 font-semibold">
+                                                                        Boss:{' '}
+                                                                        {formatActionLabel(
+                                                                            item.b
+                                                                        )}
+                                                                    </span>
+                                                                    <span className="text-[10px] font-black text-slate-500">
+                                                                        VS
+                                                                    </span>
+                                                                    <span className="text-cyan-200 font-semibold">
+                                                                        Você:{' '}
+                                                                        {formatActionLabel(
+                                                                            item.p
+                                                                        )}
+                                                                    </span>
+                                                                </div>
+                                                                <div
+                                                                    className={`text-[11px] font-extrabold mt-1 text-center ${resText}`}
+                                                                >
+                                                                    {item.summary}
+                                                                </div>
+                                                            </div>
+                                                        );
+                                                    }
+
+                                                    const isBoss =
+                                                        item.kind === 'boss_skill';
+                                                    const isCard =
+                                                        item.kind === 'card';
+                                                    const cardStyle = isBoss
+                                                        ? 'border-rose-500/50 bg-rose-950/35'
+                                                        : isCard
+                                                          ? 'border-purple-500/45 bg-purple-950/30'
+                                                          : 'border-cyan-500/45 bg-cyan-950/30';
+                                                    const badgeStyle = isBoss
+                                                        ? 'bg-rose-500/25 text-rose-200 border-rose-400/40'
+                                                        : isCard
+                                                          ? 'bg-purple-500/25 text-purple-200 border-purple-400/40'
+                                                          : 'bg-cyan-500/25 text-cyan-200 border-cyan-400/40';
+                                                    const badgeLabel = isBoss
+                                                        ? 'Inimigo'
+                                                        : isCard
+                                                          ? 'Carta Mágica'
+                                                          : 'Habilidade';
+
+                                                    return (
+                                                        <div
+                                                            key={item.id}
+                                                            className={`rounded-xl border px-2.5 py-2 flex items-start gap-2.5 ${cardStyle}`}
+                                                        >
+                                                            <span className="text-lg shrink-0 leading-none mt-0.5">
+                                                                {item.icon}
+                                                            </span>
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                                    <span
+                                                                        className={`text-xs font-bold ${isBoss ? 'text-rose-200' : 'text-white'}`}
+                                                                    >
+                                                                        {item.title}
+                                                                    </span>
+                                                                    <span
+                                                                        className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-full border ${badgeStyle}`}
+                                                                    >
+                                                                        {badgeLabel}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                                                                    {item.detail}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
+
+            {activeEffectsOpen && runState && (() => {
+                const effects = getActiveEffects(runState);
+                return (
+                    <div
+                        id="active-effects-modal"
+                        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-3"
+                        onClick={() => setActiveEffectsModalOpen(false)}
+                    >
+                        <div
+                            className="bg-panel border border-indigo-400/50 rounded-3xl w-full max-w-md max-h-[82vh] flex flex-col shadow-2xl glow-purple animate-pop-in overflow-hidden"
+                            onClick={e => e.stopPropagation()}
+                        >
+                            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-900/80">
+                                <h3 className="font-display font-bold text-sm sm:text-base text-indigo-200">
+                                    ⚡ Efeitos Ativados ({effects.length})
+                                </h3>
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveEffectsModalOpen(false)}
+                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                            <div className="p-3 sm:p-4 overflow-y-auto space-y-2">
+                                {effects.length === 0 ? (
+                                    <div className="text-center py-6 text-slate-400 text-sm">
+                                        Nenhum efeito ativo no momento.
+                                    </div>
+                                ) : (
+                                    effects.map(eff => {
+                                        const isEnemy = eff.source === 'enemy';
+                                        const boxCls = isEnemy
+                                            ? 'bg-rose-950/45 border-rose-500/60'
+                                            : eff.isConstant
+                                              ? 'bg-slate-900/85 border-amber-500/35'
+                                              : 'bg-indigo-950/40 border-indigo-400/45';
+                                        return (
+                                            <div
+                                                key={eff.id}
+                                                className={`rounded-2xl border p-3 flex items-start gap-3 ${boxCls}`}
+                                            >
+                                                <span className="text-2xl shrink-0 leading-none">
+                                                    {eff.icon}
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <span
+                                                            className={`font-bold text-xs sm:text-sm ${
+                                                                isEnemy
+                                                                    ? 'text-rose-200'
+                                                                    : 'text-white'
+                                                            }`}
+                                                        >
+                                                            {eff.name}
+                                                        </span>
+                                                        {isEnemy ? (
+                                                            <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 shrink-0">
+                                                                Inimigo
+                                                            </span>
+                                                        ) : (
+                                                            eff.durationLabel && (
+                                                                <span
+                                                                    className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full border shrink-0 ${
+                                                                        eff.isConstant
+                                                                            ? 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                                                                            : 'bg-cyan-500/20 border-cyan-400/40 text-cyan-200'
+                                                                    }`}
+                                                                >
+                                                                    {eff.durationLabel}
+                                                                </span>
+                                                            )
+                                                        )}
+                                                    </div>
+                                                    <p
+                                                        className={`text-xs mt-1 leading-snug ${
+                                                            isEnemy
+                                                                ? 'text-rose-100/90'
+                                                                : 'text-slate-300'
+                                                        }`}
+                                                    >
+                                                        {eff.desc}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
 
             {talkOpen && runState && (
                 <div

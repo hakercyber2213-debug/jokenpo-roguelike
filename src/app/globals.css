@@ -359,12 +359,12 @@ body {
 }
 
 .anim-scissors-win-p {
-    animation: scissorsCutRight 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: scissorsCutLeft 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     z-index: 20;
 }
 
 .anim-scissors-win-b {
-    animation: scissorsCutLeft 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: scissorsCutRight 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     z-index: 20;
 }
 
@@ -440,12 +440,12 @@ body {
 }
 
 .anim-paper-win-p {
-    animation: paperEngulfRight 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: paperEngulfLeft 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     z-index: 20;
 }
 
 .anim-paper-win-b {
-    animation: paperEngulfLeft 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: paperEngulfRight 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     z-index: 20;
 }
 
@@ -513,12 +513,12 @@ body {
 }
 
 .anim-rock-win-p {
-    animation: rockSmashRight 0.86s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: rockSmashLeft 0.86s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     z-index: 20;
 }
 
 .anim-rock-win-b {
-    animation: rockSmashLeft 0.86s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: rockSmashRight 0.86s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     z-index: 20;
 }
 
@@ -579,15 +579,24 @@ body {
 }
 
 .anim-repel-p {
-    animation: repelLeft 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: repelRight 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .anim-repel-b {
-    animation: repelRight 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: repelLeft 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .shockwave-fx {
     animation: shockwaveRing 0.8s ease-out forwards;
+}
+
+.no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
 }
 
 @keyframes cardVfxPop {

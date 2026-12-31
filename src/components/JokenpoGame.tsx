@@ -28,9 +28,12 @@ import {
     getGameSnapshot,
     setAccountActionModal,
     setAccountDrawerOpen,
+    setActiveEffectsModalOpen,
     setAudioPopoverOpen,
+    setBattleHistoryModalOpen,
     setBlacksmithModalOpen,
     setDeckModalOpen,
+    setMerchantSellModalOpen,
     setRankingModalOpen,
     setRelicsModalOpen,
     setResetAccountModalOpen,
@@ -98,7 +101,13 @@ export default function JokenpoGame() {
                 else if (gameStore.relicsOpen) setRelicsModalOpen(false);
                 else if (gameStore.talkOpen) setTalkModalOpen(false);
                 else if (gameStore.skillInfoOpen) setSkillInfoModalOpen(false);
+                else if (gameStore.battleHistoryOpen)
+                    setBattleHistoryModalOpen(false);
+                else if (gameStore.activeEffectsOpen)
+                    setActiveEffectsModalOpen(false);
                 else if (gameStore.blacksmithOpen) setBlacksmithModalOpen(false);
+                else if (gameStore.merchantSellOpen)
+                    setMerchantSellModalOpen(false);
                 else if (gameStore.audioOpen) setAudioPopoverOpen(false);
                 return;
             }
@@ -110,8 +119,11 @@ export default function JokenpoGame() {
                 gameStore.relicsOpen ||
                 gameStore.talkOpen ||
                 gameStore.skillInfoOpen ||
+                gameStore.battleHistoryOpen ||
+                gameStore.activeEffectsOpen ||
                 gameStore.rankingOpen ||
                 gameStore.blacksmithOpen ||
+                gameStore.merchantSellOpen ||
                 gameStore.discardCardOpen ||
                 gameStore.discardRelicOpen ||
                 Boolean(gameStore.pieceChoice) ||

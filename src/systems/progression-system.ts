@@ -6,8 +6,10 @@ import { UPGRADE_DEFS, getUpgradeCost } from '@/data/upgrades';
 import {
     defaultSave,
     getCardForgeCost,
+    getCardSellPrice,
     getMerchantDiscount,
     getRelicForgeCost,
+    getRelicSellPrice,
     getRelicVal,
     writeLocalSave
 } from '@/state/save-utils';
@@ -376,8 +378,42 @@ export function rerollMerchant(): void {
 export function advanceToNextFloor(): void {
     const run = gameStore.runState;
     if (!run) return;
+    gameStore.blacksmithOpen = false;
+    gameStore.merchantSellOpen = false;
     SoundFX.click();
     startBossBattle(run.floor + 1);
+}
+
+export function sellMerchantCard(uid: number): void {
+    const run = gameStore.runState;
+    if (!run || gameStore.currentScreen !== 'merchant') return;
+    const idx = run.cards.findIndex(c => c.uid === uid);
+    if (idx === -1) return;
+    const [card] = run.cards.splice(idx, 1);
+    const value = getCardSellPrice(card);
+    awardPlayerCoins(value);
+    SoundFX.coinGain();
+    showToast(
+        `💰 Vendeu ${card.icon} ${card.name}${card.upgraded ? ' +1' : ''} por +${value} 🪙!`,
+        'amber'
+    );
+    notifyStore();
+}
+
+export function sellMerchantRelic(uid: number): void {
+    const run = gameStore.runState;
+    if (!run || gameStore.currentScreen !== 'merchant') return;
+    const idx = run.relics.findIndex(r => r.uid === uid);
+    if (idx === -1) return;
+    const [relic] = run.relics.splice(idx, 1);
+    const value = getRelicSellPrice(relic);
+    awardPlayerCoins(value);
+    SoundFX.coinGain();
+    showToast(
+        `💰 Vendeu ${relic.icon} ${relic.name}${relic.upgraded ? ' +1' : ''} por +${value} 🪙!`,
+        'amber'
+    );
+    notifyStore();
 }
 
 export function forgeCard(uid: number): void {
@@ -516,6 +552,9 @@ export function applySignedOutState(errorMsg = ''): void {
     gameStore.runState = null;
     gameStore.drawerOpen = false;
     gameStore.rankingOpen = false;
+    gameStore.battleHistoryOpen = false;
+    gameStore.activeEffectsOpen = false;
+    gameStore.merchantSellOpen = false;
     gameStore.leaderboardEntries = [];
     gameStore.leaderboardError = '';
     gameStore.accountModal = null;

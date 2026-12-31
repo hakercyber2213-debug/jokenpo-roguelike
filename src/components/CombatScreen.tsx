@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import AudioButton from '@/components/AudioButton';
 import { MOVES, MOVE_LIST } from '@/data/moves';
 import {
@@ -12,6 +13,7 @@ import {
     getPlayerSkipRegen,
     hasUpgradedRelic
 } from '@/state/save-utils';
+import { getActiveEffects } from '@/systems/active-effects';
 import {
     adjustBet,
     handlePlayerMove,
@@ -20,6 +22,8 @@ import {
 } from '@/systems/combat-system';
 import { promptAbandonRun } from '@/systems/progression-system';
 import {
+    setActiveEffectsModalOpen,
+    setBattleHistoryModalOpen,
     setDeckModalOpen,
     setRelicsModalOpen,
     setSkillInfoModalOpen,
@@ -93,7 +97,7 @@ function ClashStage({ clash }: { clash: ClashState | null }) {
         } else if (clash.p === 'scissors' && clash.b === 'paper') {
             pAnim = 'anim-scissors-win-p';
             bSplit = true;
-            slashDir = 'right';
+            slashDir = 'left';
         } else if (clash.p === 'paper' && clash.b === 'rock') {
             pAnim = 'anim-paper-win-p';
             bAnim = 'anim-rock-lose';
@@ -123,7 +127,7 @@ function ClashStage({ clash }: { clash: ClashState | null }) {
         } else if (clash.b === 'scissors' && clash.p === 'paper') {
             bAnim = 'anim-scissors-win-b';
             pSplit = true;
-            slashDir = 'left';
+            slashDir = 'right';
         } else if (clash.b === 'paper' && clash.p === 'rock') {
             bAnim = 'anim-paper-win-b';
             pAnim = 'anim-rock-lose';
@@ -201,23 +205,6 @@ function ClashStage({ clash }: { clash: ClashState | null }) {
             )}
 
             <div className="flex items-center justify-center gap-8 sm:gap-14 mb-1.5 relative w-full max-w-xs">
-                <div className={`flex flex-col items-center ${pAnim}`}>
-                    <span className="text-[9px] uppercase text-cyan-300 font-bold mb-0.5">
-                        {clash.p === 'skip' ? 'Pulou' : 'Você'}
-                    </span>
-                    <div className="bg-slate-950 p-2.5 rounded-xl border-2 border-cyan-500/50">
-                        {pSplit ? (
-                            renderSplitPaper()
-                        ) : (
-                            <span className="text-3xl sm:text-4xl block">
-                                {getActionEmoji(clash.p)}
-                            </span>
-                        )}
-                    </div>
-                </div>
-                <div className="font-display font-black text-base text-slate-600">
-                    VS
-                </div>
                 <div className={`flex flex-col items-center ${bAnim}`}>
                     <span className="text-[9px] uppercase text-rose-300 font-bold mb-0.5">
                         {clash.b === 'skip' ? 'Pulou' : 'Boss'}
@@ -228,6 +215,23 @@ function ClashStage({ clash }: { clash: ClashState | null }) {
                         ) : (
                             <span className="text-3xl sm:text-4xl block">
                                 {getActionEmoji(clash.b)}
+                            </span>
+                        )}
+                    </div>
+                </div>
+                <div className="font-display font-black text-base text-slate-600">
+                    VS
+                </div>
+                <div className={`flex flex-col items-center ${pAnim}`}>
+                    <span className="text-[9px] uppercase text-cyan-300 font-bold mb-0.5">
+                        {clash.p === 'skip' ? 'Pulou' : 'Você'}
+                    </span>
+                    <div className="bg-slate-950 p-2.5 rounded-xl border-2 border-cyan-500/50">
+                        {pSplit ? (
+                            renderSplitPaper()
+                        ) : (
+                            <span className="text-3xl sm:text-4xl block">
+                                {getActionEmoji(clash.p)}
                             </span>
                         )}
                     </div>
@@ -250,6 +254,20 @@ export default function CombatScreen({
     audioOpen,
     floatingTexts
 }: CombatScreenProps) {
+    const historyRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        const el = historyRef.current;
+        if (el) {
+            el.scrollLeft = el.scrollWidth;
+        }
+    }, [runState.battleLog.length]);
+
+    const activeEffects = getActiveEffects(runState);
+    const hasEnemyStatus = activeEffects.some(
+        eff => eff.source === 'enemy' && !eff.isConstant
+    );
+
     const b = runState.boss;
     const c = runState.character;
     const theaterMult = runState.theaterDebuffTurn
@@ -655,9 +673,22 @@ export default function CombatScreen({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-1 text-[9px] sm:text-[10px] min-w-0">
+                        <button
+                            type="button"
+                            id="cmb-player-relics-btn"
+                            onClick={() => setRelicsModalOpen(true)}
+                            title="Ver suas relíquias atuais"
+                            aria-label="Ver suas relíquias atuais"
+                            className="btn-arcade px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-extrabold inline-flex items-center gap-0.5 shrink-0"
+                        >
+                            <span>✨</span>
+                            <span>
+                                {runState.relics.length}/{getMaxRelicSize(saveData)}
+                            </span>
+                        </button>
                         <span
                             id="player-coins-badge"
-                            className="relative px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 font-extrabold"
+                            className="relative px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-300 font-extrabold shrink-0"
                         >
                             🪙 {runState.coins}
                             {coinFloats.map(ft => (
@@ -857,73 +888,140 @@ export default function CombatScreen({
                     <ClashStage clash={runState.lastClash} />
                 </div>
 
-                <div className="w-full flex items-center justify-center gap-1.5 pt-1.5 border-t border-slate-800/80">
-                    <span className="text-[10px] text-slate-500">Histórico:</span>
-                    <div id="cmb-history" className="flex items-center gap-1">
-                        {runState.battleLog.length === 0 ? (
-                            <span className="text-[10px] text-slate-500">—</span>
-                        ) : (
-                            runState.battleLog.map((item, idx) => {
-                                const bc =
-                                    item.res === 'win'
-                                        ? 'border-emerald-500/50 bg-emerald-950/50'
-                                        : item.res === 'lose'
-                                          ? 'border-rose-500/50 bg-rose-950/50'
-                                          : 'border-slate-600 bg-slate-800/60';
-                                return (
-                                    <span
-                                        key={`${idx}-${item.p}-${item.b}`}
-                                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[11px] ${bc}`}
-                                    >
-                                        {getActionEmoji(item.p)}
-                                        {getActionEmoji(item.b)}
+                <div className="w-full flex items-center gap-2 pt-1.5 border-t border-slate-800/80">
+                    <div className="flex-1 min-w-0 flex items-center justify-center overflow-hidden">
+                        <div className="inline-flex items-center gap-1.5 max-w-full min-w-0">
+                            <span className="text-[10px] text-slate-500 shrink-0 whitespace-nowrap">
+                                Histórico:
+                            </span>
+                            <div
+                                ref={historyRef}
+                                id="cmb-history"
+                                className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar"
+                            >
+                                {runState.battleLog.length === 0 ? (
+                                    <span className="text-[10px] text-slate-500 shrink-0">
+                                        —
                                     </span>
-                                );
-                            })
-                        )}
+                                ) : (
+                                    runState.battleLog.map(item => {
+                                        if (item.kind === 'move') {
+                                            const bc =
+                                                item.res === 'win'
+                                                    ? 'border-emerald-500/50 bg-emerald-950/50'
+                                                    : item.res === 'lose'
+                                                      ? 'border-rose-500/50 bg-rose-950/50'
+                                                      : 'border-slate-600 bg-slate-800/60';
+                                            return (
+                                                <span
+                                                    key={item.id}
+                                                    title={`T${item.turn}: ${item.summary}`}
+                                                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[11px] shrink-0 ${bc}`}
+                                                >
+                                                    {getActionEmoji(item.b)}
+                                                    {getActionEmoji(item.p)}
+                                                </span>
+                                            );
+                                        }
+                                        const style =
+                                            item.kind === 'card'
+                                                ? 'border-purple-500/60 bg-purple-950/60 text-purple-200'
+                                                : item.kind === 'player_skill'
+                                                  ? 'border-cyan-400/60 bg-cyan-950/60 text-cyan-200'
+                                                  : 'border-rose-500/70 bg-rose-950/60 text-rose-200';
+                                        return (
+                                            <span
+                                                key={item.id}
+                                                title={`T${item.turn}: ${item.title} — ${item.detail}`}
+                                                className={`inline-flex items-center justify-center px-1.5 py-0.5 rounded border text-[11px] shrink-0 ${style}`}
+                                            >
+                                                {item.icon}
+                                            </span>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </div>
                     </div>
+                    <button
+                        type="button"
+                        id="cmb-history-modal-btn"
+                        onClick={() => setBattleHistoryModalOpen(true)}
+                        title="Ver histórico completo da batalha"
+                        aria-label="Ver histórico completo da batalha"
+                        className="btn-arcade shrink-0 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-bold flex items-center justify-center"
+                    >
+                        <span>📜</span>
+                    </button>
                 </div>
             </div>
 
             <div className="bg-panel/95 border border-slate-800 rounded-2xl p-2.5 sm:p-3.5 flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-1.5">
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-amber-300">
-                            🎰 Aposta:
-                        </span>
+                <div className="flex flex-col gap-1 bg-slate-900/80 border border-slate-800 rounded-xl px-2.5 sm:px-3 py-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                            <span className="text-[11px] sm:text-xs font-bold text-amber-300 whitespace-nowrap">
+                                🎰 Aposta:
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => adjustBet(-1)}
+                                disabled={
+                                    runState.isAnimating || runState.bet <= minBet
+                                }
+                                className="btn-arcade w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm shrink-0"
+                            >
+                                −
+                            </button>
+                            <span
+                                id="cmb-bet-val"
+                                className="text-xs sm:text-sm font-extrabold text-amber-200 min-w-[38px] sm:min-w-[44px] text-center whitespace-nowrap"
+                            >
+                                🪙 {runState.bet}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => adjustBet(1)}
+                                disabled={
+                                    runState.isAnimating || runState.bet >= maxBet
+                                }
+                                className="btn-arcade w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm shrink-0"
+                            >
+                                +
+                            </button>
+                        </div>
                         <button
                             type="button"
-                            onClick={() => adjustBet(-1)}
-                            disabled={
-                                runState.isAnimating || runState.bet <= minBet
-                            }
-                            className="btn-arcade w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm"
+                            id="cmb-effects-btn"
+                            onClick={() => setActiveEffectsModalOpen(true)}
+                            title="Ver efeitos ativados no combate"
+                            className={`btn-arcade shrink-0 px-2 sm:px-2.5 py-1 rounded-lg border text-[11px] font-bold flex items-center gap-1 whitespace-nowrap ${
+                                hasEnemyStatus
+                                    ? 'bg-rose-950/60 hover:bg-rose-900/60 border-rose-500/60 text-rose-200'
+                                    : 'bg-slate-800 hover:bg-slate-700 border-indigo-400/50 text-indigo-200'
+                            }`}
                         >
-                            −
-                        </button>
-                        <span
-                            id="cmb-bet-val"
-                            className="text-sm font-extrabold text-amber-200 min-w-[44px] text-center"
-                        >
-                            🪙 {runState.bet}
-                        </span>
-                        <button
-                            type="button"
-                            onClick={() => adjustBet(1)}
-                            disabled={
-                                runState.isAnimating || runState.bet >= maxBet
-                            }
-                            className="btn-arcade w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-black text-sm"
-                        >
-                            +
+                            <span>⚡</span>
+                            <span>Efeitos</span>
+                            <span
+                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none ${
+                                    hasEnemyStatus
+                                        ? 'bg-rose-500/30 text-rose-100'
+                                        : 'bg-indigo-500/30 text-indigo-100'
+                                }`}
+                            >
+                                {activeEffects.length}
+                            </span>
                         </button>
                     </div>
-                    <span
-                        id="cmb-bet-note"
-                        className="text-[10px] text-rose-300 font-semibold text-right truncate"
-                    >
-                        {betNote}
-                    </span>
+                    {betNote && (
+                        <span
+                            id="cmb-bet-note"
+                            className="text-[10px] text-rose-300 font-semibold text-left"
+                        >
+                            {betNote}
+                        </span>
+                    )}
                 </div>
 
                 <div id="cmb-action-row" className="flex flex-col gap-2">

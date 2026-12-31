@@ -212,10 +212,33 @@ export interface ClashState {
     clashId: number;
 }
 
-export interface BattleLogEntry {
-    p: ActionKey;
-    b: ActionKey;
-    res: 'win' | 'lose' | 'draw';
+export type BattleLogEntry =
+    | {
+          id: number;
+          turn: number;
+          kind: 'move';
+          p: ActionKey;
+          b: ActionKey;
+          res: 'win' | 'lose' | 'draw';
+          summary: string;
+      }
+    | {
+          id: number;
+          turn: number;
+          kind: 'card' | 'player_skill' | 'boss_skill';
+          icon: string;
+          title: string;
+          detail: string;
+      };
+
+export interface ActiveEffectItem {
+    id: string;
+    icon: string;
+    name: string;
+    desc: string;
+    source: 'player' | 'enemy';
+    durationLabel?: string;
+    isConstant?: boolean;
 }
 
 export interface RoundSnapshot {
@@ -238,6 +261,7 @@ export interface RoundSnapshot {
     petrifiedHand: boolean;
     cursedMove: MoveKey | null;
     rulesInverted: boolean;
+    rulesInvertedByBoss: boolean;
     bossShield50: boolean;
     bossStunned: boolean;
     bossForcedMove: MoveKey | null;
@@ -377,6 +401,7 @@ export interface RunState {
     petrifiedHand: boolean;
     cursedMove: MoveKey | null;
     rulesInverted: boolean;
+    rulesInvertedByBoss: boolean;
     bossShield50: boolean;
     bossStunned: boolean;
     bossForcedMove: MoveKey | null;

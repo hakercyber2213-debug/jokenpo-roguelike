@@ -18,6 +18,7 @@ import { handleBossDefeated, handleDefeat } from '@/systems/progression-system';
 import {
     addCardsToRun,
     gameStore,
+    generateUid,
     makeCardInstance,
     notifyStore,
     openPieceChoiceModal,
@@ -32,12 +33,38 @@ import {
 } from '@/systems/store';
 import {
     ActionKey,
+    BattleLogEntry,
     CardDef,
     CardInstance,
     CharacterDef,
     MoveKey,
     ScaledBoss
 } from '@/types/game';
+
+function getBossIcon(bossId: string): string {
+    switch (bossId) {
+        case 'goblin':
+            return '👺';
+        case 'golem':
+            return '🗿';
+        case 'shadow':
+            return '👤';
+        case 'queen':
+            return '👑';
+        case 'illusionist':
+            return '🎩';
+        case 'cronos':
+            return '⏳';
+        default:
+            return '⚡';
+    }
+}
+
+function pushBattleLog(entry: BattleLogEntry): void {
+    const run = gameStore.runState;
+    if (!run) return;
+    run.battleLog.push(entry);
+}
 
 export function clampBetToCoins(): void {
     const run = gameStore.runState;
@@ -166,17 +193,21 @@ export function triggerBossActiveSkill(): void {
     run.currentTaunt = b.dialogues.active[0];
     SoundFX.curse();
 
+    let detail = b.activeDesc;
     if (b.id === 'goblin') {
         const stolen = Math.min(run.coins, 6);
         run.coins = Math.max(0, run.coins - stolen);
         run.bossCoins += stolen;
         clampBetToCoins();
+        detail = `Roubou ${stolen} 🪙 de você.`;
         showToast(`👺 Goblin usou Mão Leve! Roubou ${stolen} 🪙!`, 'rose');
     } else if (b.id === 'golem') {
         run.petrifiedHand = true;
+        detail = 'Petrificou sua mão (todas as opções viraram Pedra).';
         showToast('🗿 Golem petrificou sua mão! Só Pedra neste turno!', 'rose');
     } else if (b.id === 'shadow') {
         run.cursedMove = MOVE_LIST[Math.floor(Math.random() * 3)];
+        detail = `Selou ${MOVES[run.cursedMove].emoji} ${MOVES[run.cursedMove].name}.`;
         showToast(
             `👤 Sombra selou ${MOVES[run.cursedMove].name} neste turno!`,
             'purple'
@@ -186,18 +217,31 @@ export function triggerBossActiveSkill(): void {
         run.playerHp = Math.max(1, run.playerHp - drain);
         run.bossHp = Math.min(run.bossMaxHp, run.bossHp + drain);
         triggerScreenShake();
+        detail = `Drenou ${drain} HP de você e se curou.`;
         showToast(`👑 Rainha usou Dreno Carmesim (-${drain} HP)!`, 'rose');
     } else if (b.id === 'illusionist') {
         run.rulesInverted = true;
+        run.rulesInvertedByBoss = true;
+        detail = 'Inverteu as regras do Jokenpô.';
         showToast('🎩 Mago inverteu as regras do Jokenpô neste turno!', 'purple');
     } else if (b.id === 'cronos') {
         run.bossShield50 = true;
         run.cursedMove = MOVE_LIST[Math.floor(Math.random() * 3)];
+        detail = `Ativou escudo (-50% dano) e selou ${MOVES[run.cursedMove].emoji} ${MOVES[run.cursedMove].name}.`;
         showToast(
             '⏳ Cronos ativou Paradoxo Temporal (50% escudo + selo)!',
             'purple'
         );
     }
+
+    pushBattleLog({
+        id: generateUid(),
+        turn: run.turnNumber,
+        kind: 'boss_skill',
+        icon: getBossIcon(b.id),
+        title: `${b.displayName}: ${b.activeName}`,
+        detail
+    });
 }
 
 export function prepareNextTurn(tickBossSkill = true): void {
@@ -283,6 +327,7 @@ export function startBossBattle(floor: number): void {
     run.petrifiedHand = false;
     run.cursedMove = null;
     run.rulesInverted = false;
+    run.rulesInvertedByBoss = false;
     run.bossShield50 = false;
     run.bossStunned = false;
     run.bossForcedMove = null;
@@ -313,6 +358,9 @@ export function startBossBattle(floor: number): void {
     run.playerSpeech = null;
     run.prevRoundSnapshot = null;
     run.isAnimating = false;
+    gameStore.battleHistoryOpen = false;
+    gameStore.activeEffectsOpen = false;
+    gameStore.merchantSellOpen = false;
 
     if (floor > gameStore.saveData.bestFloor) {
         gameStore.saveData.bestFloor = floor;
@@ -403,6 +451,7 @@ export function createNewRun(charId: CharacterDef['id']): void {
         petrifiedHand: false,
         cursedMove: null,
         rulesInverted: false,
+        rulesInvertedByBoss: false,
         bossShield50: false,
         bossStunned: false,
         bossForcedMove: null,
@@ -461,6 +510,14 @@ export function checkBossFuryTrigger(): void {
         triggerScreenShake();
         MusicEngine.setTheme('cronos_fury');
         showToast('⏳ Cronos entrou em MODO FÚRIA (+35% ATK)!', 'rose');
+        pushBattleLog({
+            id: generateUid(),
+            turn: run.turnNumber,
+            kind: 'boss_skill',
+            icon: '🔥',
+            title: `${run.boss.displayName}: Modo Fúria`,
+            detail: 'Entrou em Modo Fúria (+35% ATK e leitura mais agressiva).'
+        });
     }
 }
 
@@ -472,9 +529,11 @@ export function useCharacterSkill(): void {
     SoundFX.cardMagic();
 
     let bossDied = false;
+    let skillDetail = c.skillDesc;
     if (c.id === 'knight') {
         run.nullifyActive = true;
         run.reflectActive = true;
+        skillDetail = 'Bloqueia e reflete o próximo ataque sofrido.';
         showToast(
             '🛡️ Bastião Inabalável: bloqueia e reflete o próximo ataque!',
             'emerald'
@@ -486,30 +545,32 @@ export function useCharacterSkill(): void {
         run.exactReveal = true;
         if (run.nextBossMove === 'skip') {
             run.foresightHint = '🎯 TIRO CERTEIRO: Boss vai PULAR RODADA!';
+            skillDetail = `Causou ${dmg} de dano e revelou: Boss vai Pular Rodada.`;
         } else {
             const m = MOVES[run.nextBossMove];
             run.foresightHint = `🎯 TIRO CERTEIRO: Boss jogará ${m.emoji} ${m.name.toUpperCase()}!`;
+            skillDetail = `Causou ${dmg} de dano e revelou: ${m.emoji} ${m.name}.`;
         }
         SoundFX.crit();
         triggerScreenShake();
         spawnFloatingText('boss', `-${dmg} 🎯`, 'text-amber-300 text-xl');
-        checkBossFuryTrigger();
         if (run.bossHp <= 0) bossDied = true;
     } else if (c.id === 'mage') {
         const c1 = randomCardInstance();
         const c2 = randomCardInstance();
         run.bossHp = Math.max(0, run.bossHp - 15);
         run.totalDamageDealt += 15;
+        skillDetail = `Causou 15 de dano e gerou ${c1.name} e ${c2.name}.`;
         spawnFloatingText('boss', '-15 ✨', 'text-purple-300 text-xl');
         showToast(`🧙 Sifão Arcano: +${c1.name} e +${c2.name}!`, 'purple');
         addCardsToRun([c1, c2]);
-        checkBossFuryTrigger();
         if (run.bossHp <= 0) bossDied = true;
     } else if (c.id === 'rogue') {
         const stolen = Math.min(run.bossCoins, 15);
         run.bossCoins -= stolen;
         awardPlayerCoins(stolen);
         run.doubleBetActive = true;
+        skillDetail = `Roubou ${stolen} 🪙 e ativou 2x aposta neste turno.`;
         SoundFX.coinGain();
         showToast(
             `🗡️ Saque Sombrio: roubou ${stolen} 🪙 e 2x aposta no próximo turno!`,
@@ -521,12 +582,27 @@ export function useCharacterSkill(): void {
         run.petrifiedHand = false;
         run.cursedMove = null;
         run.rulesInverted = false;
+        run.rulesInvertedByBoss = false;
         run.goldenDrawTurns = Math.max(run.goldenDrawTurns, 2);
+        skillDetail = `Curou +${heal} HP, purificou debuffs e vence empates (2 turnos).`;
         spawnFloatingText('player', `+${heal} HP ☯️`, 'text-emerald-300 text-lg');
         showToast(
             `☯️ Palma do Equilíbrio: +${heal} HP, purificado e vence empates (2 turnos)!`,
             'emerald'
         );
+    }
+
+    pushBattleLog({
+        id: generateUid(),
+        turn: run.turnNumber,
+        kind: 'player_skill',
+        icon: c.skillIcon,
+        title: c.skillName,
+        detail: skillDetail
+    });
+
+    if (c.id === 'archer' || c.id === 'mage') {
+        checkBossFuryTrigger();
     }
 
     notifyStore();
@@ -713,6 +789,7 @@ export function executeMagicCard(
                 run.petrifiedHand = s.petrifiedHand;
                 run.cursedMove = s.cursedMove;
                 run.rulesInverted = s.rulesInverted;
+                run.rulesInvertedByBoss = s.rulesInvertedByBoss;
                 run.bossShield50 = s.bossShield50;
                 run.bossStunned = s.bossStunned;
                 run.bossForcedMove = s.bossForcedMove;
@@ -797,6 +874,7 @@ export function executeMagicCard(
             run.petrifiedHand = false;
             run.cursedMove = null;
             run.rulesInverted = false;
+            run.rulesInvertedByBoss = false;
             run.playerHp = Math.min(run.playerMaxHp, run.playerHp + heal);
             sub = `Debuffs removidos +${heal} HP!`;
             SoundFX.cardMagic();
@@ -845,6 +923,7 @@ export function executeMagicCard(
             break;
         case 'invert_mirror':
             run.rulesInverted = !run.rulesInverted;
+            run.rulesInvertedByBoss = false;
             if (up) run.tempCritBonusTurn += 15;
             sub = up
                 ? 'Regras invertidas (+15% Crít)!'
@@ -1074,6 +1153,15 @@ export function executeMagicCard(
         }
     }
 
+    pushBattleLog({
+        id: generateUid(),
+        turn: run.turnNumber,
+        kind: 'card',
+        icon: card.icon,
+        title: `${card.name}${up ? ' +1' : ''}`,
+        detail: sub
+    });
+
     checkBossFuryTrigger();
     playCardVfx(card, sub);
     notifyStore();
@@ -1138,6 +1226,7 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
         petrifiedHand: run.petrifiedHand,
         cursedMove: run.cursedMove,
         rulesInverted: run.rulesInverted,
+        rulesInvertedByBoss: run.rulesInvertedByBoss,
         bossShield50: run.bossShield50,
         bossStunned: run.bossStunned,
         bossForcedMove: run.bossForcedMove,
@@ -1490,9 +1579,12 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
     if (bossWasAtMaxPressure) run.bossPressure = 70;
     if (playerWasAtMaxPressure) run.playerPressure = 70;
 
+    const turnPlayed = run.turnNumber;
+
     run.petrifiedHand = false;
     run.cursedMove = null;
     run.rulesInverted = false;
+    run.rulesInvertedByBoss = false;
     run.bossShield50 = false;
     run.bossForcedMove = null;
     run.loadedDiceActive = false;
@@ -1587,9 +1679,16 @@ export function resolveCombatTurn(rawAction: ActionKey): void {
             cur.currentTaunt = pickBossLine(cur.boss, 'draw');
         }
 
+        pushBattleLog({
+            id: generateUid(),
+            turn: turnPlayed,
+            kind: 'move',
+            p: playerAction,
+            b: bossMove,
+            res: result,
+            summary: msg
+        });
         checkBossFuryTrigger();
-        cur.battleLog.unshift({ p: playerAction, b: bossMove, res: result });
-        if (cur.battleLog.length > 5) cur.battleLog.pop();
 
         notifyStore();
 

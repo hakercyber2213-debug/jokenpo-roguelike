@@ -227,6 +227,18 @@ export function getRelicForgeCost(runState: RunState | null): number {
     return Math.round(45 * getMerchantDiscount(runState));
 }
 
+export function getCardSellPrice(card: CardInstance): number {
+    const baseSell = Math.max(5, Math.floor(card.price * 0.5));
+    if (!card.upgraded) return baseSell;
+    const baseForge = (RARITY_STYLES[card.rarity] || RARITY_STYLES.Comum).forgeCost;
+    return baseSell + Math.floor(baseForge * 0.4);
+}
+
+export function getRelicSellPrice(relic: RelicInstance): number {
+    const baseSell = Math.max(10, Math.floor(relic.price * 0.5));
+    return relic.upgraded ? baseSell + 18 : baseSell;
+}
+
 export function getPlayerAtk(runState: RunState): number {
     return (
         runState.baseAtk +
