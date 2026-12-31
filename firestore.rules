@@ -5,18 +5,28 @@ rules_version = '2';
 //   uid: string (required, immutable, == userId == request.auth.uid, size <= 128)
 //   nickname: string (required, 3..20 chars matching ^[a-zA-Z0-9_.-]{3,20}$)
 //   nickKey: string (required, 3..20 chars matching ^[a-z0-9_.-]{3,20}$, == nickname.lower())
-//   loginAlias: string (required, immutable, cryptographically random non-PII alias matching ^u_[a-z0-9]+@jokenpo-roguelike[.]app$)
+//   loginAlias: string (required, immutable, cryptographically random non-PII alias matching ^u_[a-z0-9]+@jokenpo-roguelike[.]app$; never checked via request.auth.token.email since synthetic aliases are non-verifiable)
+//   countryCode: string (required on new accounts, optional on legacy accounts until first backfill, immutable once set, 2 uppercase ASCII letters matching ^[A-Z]{2}$)
 //   saveData: map (required, strictly bounded progression, settings, upgrades, and whitelisted card ID lists)
-//   createdAt: timestamp (required, immutable)
-//   updatedAt: timestamp (required)
+//   createdAt: timestamp (required, immutable, == request.time on create)
+//   updatedAt: timestamp (required, == request.time on write)
 // Collection nicknames (ID: lowercase nickKey matching ^[a-z0-9_.-]{3,20}$) -> fields:
 //   nickname: string (required, 3..20 chars matching ^[a-zA-Z0-9_.-]{3,20}$)
 //   loginAlias: string (required, immutable, non-PII alias matching ^u_[a-z0-9]+@jokenpo-roguelike[.]app$)
-//   updatedAt: timestamp (required)
+//   updatedAt: timestamp (required, == request.time on write)
+// Collection leaderboard (ID: Firebase Auth UID) -> fields:
+//   nickname: string (required, matches /users/{userId}.nickname)
+//   countryCode: string (required, immutable once set, 2 uppercase ASCII letters matching ^[A-Z]{2}$, strictly equals /users/{userId}.countryCode)
+//   bestFloor: int (required, 0..10000, matches /users/{userId}.saveData.bestFloor)
+//   victories: int (required, 0..1000000, matches /users/{userId}.saveData.victories)
+//   fragments: int (required, 0..100000000, matches /users/{userId}.saveData.fragments)
+//   totalRuns: int (required, 0..1000000, matches /users/{userId}.saveData.totalRuns)
+//   updatedAt: timestamp (required, == request.time on write)
 //
 // Access Matrix:
-// Collection users -> get: owner only (request.auth.uid == userId); list: denied; create: owner only with valid schema and atomic 1:1 creation of unused /nicknames/{nickKey}; update: owner only with immutable uid/loginAlias/createdAt and atomic 1:1 sync/swap of /nicknames/{nickKey}; delete: owner only with atomic removal of /nicknames/{nickKey}.
+// Collection users -> get: owner only (request.auth.uid == userId); list: denied; create: owner only with valid schema, server timestamp, required countryCode, and atomic 1:1 creation of unused /nicknames/{nickKey}; update: owner only with immutable uid/loginAlias/createdAt/countryCode (once set), server timestamp, atomic 1:1 sync/swap of /nicknames/{nickKey}, and synchronized /leaderboard/{userId} when present; delete: owner only with atomic removal of /nicknames/{nickKey} and /leaderboard/{userId}.
 // Collection nicknames -> get: exact single-doc lookup by valid nickKey for nickname login resolution (zero PII, no uid exposed); list: denied; create: authenticated user only with atomic 1:1 /users/{request.auth.uid}; update/delete: strictly proven owner via existing /users/{request.auth.uid} matching nickKey and loginAlias plus post-transaction 1:1 invariant.
+// Collection leaderboard -> get, list: authenticated players only (no PII or loginAlias exposed, list capped at 1..100); create/update: owner only with schema validation, server timestamp, immutable countryCode, and strict 1:1 equality against post-transaction /users/{userId} (requiring countryCode in /users/{userId}); delete: owner only.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -50,6 +60,12 @@ service cloud.firestore {
       return alias is string
         && alias.size() <= 100
         && alias.matches('^u_[a-z0-9]+@jokenpo-roguelike[.]app$');
+    }
+
+    function isValidCountryCode(code) {
+      return code is string
+        && code.size() == 2
+        && code.matches('^[A-Z]{2}$');
     }
 
     function validCardIds() {
@@ -187,6 +203,7 @@ service cloud.firestore {
           'nickname',
           'nickKey',
           'loginAlias',
+          'countryCode',
           'saveData',
           'createdAt',
           'updatedAt'
@@ -196,9 +213,11 @@ service cloud.firestore {
         && isValidNickKey(data.nickKey)
         && data.nickKey == data.nickname.lower()
         && isValidLoginAlias(data.loginAlias)
+        && (!('countryCode' in data) || isValidCountryCode(data.countryCode))
         && isValidSaveData(data.saveData)
         && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
     }
 
     function isValidNickname(data, nickKey) {
@@ -207,7 +226,55 @@ service cloud.firestore {
         && isValidDisplayNick(data.nickname)
         && nickKey == data.nickname.lower()
         && isValidLoginAlias(data.loginAlias)
-        && data.updatedAt is timestamp;
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'nickname',
+          'countryCode',
+          'bestFloor',
+          'victories',
+          'fragments',
+          'totalRuns',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'nickname',
+          'countryCode',
+          'bestFloor',
+          'victories',
+          'fragments',
+          'totalRuns',
+          'updatedAt'
+        ])
+        && isValidDisplayNick(data.nickname)
+        && isValidCountryCode(data.countryCode)
+        && data.bestFloor is int && data.bestFloor >= 0 && data.bestFloor <= 10000
+        && data.victories is int && data.victories >= 0 && data.victories <= 1000000
+        && data.fragments is int && data.fragments >= 0 && data.fragments <= 100000000
+        && data.totalRuns is int && data.totalRuns >= 0 && data.totalRuns <= 1000000
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function leaderboardMatchesUserData(data, u) {
+      return ('countryCode' in u)
+        && data.countryCode == u.countryCode
+        && data.nickname == u.nickname
+        && data.bestFloor == u.saveData.bestFloor
+        && data.victories == u.saveData.victories
+        && data.fragments == u.saveData.fragments
+        && data.totalRuns == u.saveData.totalRuns;
+    }
+
+    function leaderboardMatchesUser(data, userId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId))
+        && leaderboardMatchesUserData(
+          data,
+          getAfter(/databases/$(database)/documents/users/$(userId)).data
+        );
     }
 
     match /users/{userId} {
@@ -215,6 +282,8 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isOwner(userId)
         && isValidUser(request.resource.data, userId)
+        && request.resource.data.createdAt == request.time
+        && ('countryCode' in request.resource.data)
         && !exists(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey))
         && existsAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey))
         && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nickKey)).data.loginAlias == request.resource.data.loginAlias
@@ -222,6 +291,14 @@ service cloud.firestore {
       allow update: if isOwner(userId)
         && isValidUser(request.resource.data, userId)
         && areImmutableFieldsUnchanged(['uid', 'loginAlias', 'createdAt'])
+        && (!('countryCode' in resource.data) || (('countryCode' in request.resource.data) && request.resource.data.countryCode == resource.data.countryCode))
+        && (
+          !existsAfter(/databases/$(database)/documents/leaderboard/$(userId))
+          || leaderboardMatchesUserData(
+            getAfter(/databases/$(database)/documents/leaderboard/$(userId)).data,
+            request.resource.data
+          )
+        )
         && (
           (
             request.resource.data.nickKey == resource.data.nickKey
@@ -243,7 +320,8 @@ service cloud.firestore {
           )
         );
       allow delete: if isOwner(userId)
-        && !existsAfter(/databases/$(database)/documents/nicknames/$(resource.data.nickKey));
+        && !existsAfter(/databases/$(database)/documents/nicknames/$(resource.data.nickKey))
+        && !existsAfter(/databases/$(database)/documents/leaderboard/$(userId));
     }
 
     match /nicknames/{nickKey} {
@@ -274,6 +352,22 @@ service cloud.firestore {
           !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
           || getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.nickKey != nickKey
         );
+    }
+
+    match /leaderboard/{userId} {
+      allow get: if isAuthenticated();
+      allow list: if isAuthenticated()
+        && request.query.limit is int
+        && request.query.limit > 0
+        && request.query.limit <= 100;
+      allow create: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data)
+        && leaderboardMatchesUser(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidLeaderboardEntry(request.resource.data)
+        && areImmutableFieldsUnchanged(['countryCode'])
+        && leaderboardMatchesUser(request.resource.data, userId);
+      allow delete: if isOwner(userId);
     }
 
     match /{document=**} {

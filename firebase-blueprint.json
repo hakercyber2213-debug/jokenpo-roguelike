@@ -28,6 +28,12 @@
           "maxLength": 100,
           "pattern": "^u_[a-z0-9]+@jokenpo-roguelike[.]app$"
         },
+        "countryCode": {
+          "type": "string",
+          "description": "Immutable ISO 3166-1 alpha-2 country code recorded at account creation (or UN if unknown).",
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
         "saveData": {
           "type": "object",
           "description": "Serialized game progress (fragments, upgrades, valid card IDs, audio preferences, records)."
@@ -66,6 +72,46 @@
         }
       },
       "required": ["nickname", "loginAlias", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Publicly readable (authenticated) player ranking summary synced 1:1 with the owner's /users/{userId} record, without PII or loginAlias.",
+      "type": "object",
+      "properties": {
+        "nickname": {
+          "type": "string",
+          "description": "Display nickname matching /users/{userId}.nickname.",
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_.-]{3,20}$"
+        },
+        "countryCode": {
+          "type": "string",
+          "description": "Immutable ISO 3166-1 alpha-2 country code where the account was created.",
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "bestFloor": {
+          "type": "integer",
+          "description": "Highest tower floor reached, matching saveData.bestFloor."
+        },
+        "victories": {
+          "type": "integer",
+          "description": "Total tower victories, matching saveData.victories."
+        },
+        "fragments": {
+          "type": "integer",
+          "description": "Current fragment balance, matching saveData.fragments."
+        },
+        "totalRuns": {
+          "type": "integer",
+          "description": "Total runs played, matching saveData.totalRuns."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Last leaderboard sync timestamp."
+        }
+      },
+      "required": ["nickname", "countryCode", "bestFloor", "victories", "fragments", "totalRuns", "updatedAt"]
     }
   },
   "firestore": {
@@ -76,6 +122,10 @@
     "/nicknames/{nickKey}": {
       "schema": "NicknameIndex",
       "description": "Single-document lookup for unique 1:1 nickname enforcement and nickname-to-loginAlias resolution."
+    },
+    "/leaderboard/{userId}": {
+      "schema": "LeaderboardEntry",
+      "description": "Authenticated-readable player ranking entry strictly bound to the owner's /users/{userId} document."
     }
   }
 }

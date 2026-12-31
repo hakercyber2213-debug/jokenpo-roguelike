@@ -13,8 +13,8 @@ Estas regras se aplicam permanentemente a todas as conversas e alterações nest
 - Não alterar funcionalidades ou lógicas existentes do jogo sem solicitação ou aprovação explícita do usuário; caso identifique algo fora do escopo pedido, perguntar antes de modificar.
 
 ## 3. Versionamento Automático (`+0.1`)
-- A cada alteração no **código do jogo** (`.ts`, `.tsx`, `.js`, `.mjs`, `.css`, `.html`), incrementar `GAME_VERSION` em `src/config/version.ts` em **`+0.1`** com uma casa decimal (ex.: `v0.5` → `v0.6`, `v0.9` → `v1.0`).
-- Manter a exibição da versão apenas no menu inicial, no canto inferior esquerdo, na mesma linha e tamanho do botão de resetar progresso (`src/components/MainMenu.tsx`).
+- A cada alteração no **código do jogo** (`.ts`, `.tsx`, `.js`, `.mjs`, `.css`, `.html`), incrementar `GAME_VERSION` em `src/config/version.ts` em **`+0.1`** com uma casa decimal (ex.: `v0.7` → `v0.8`, `v0.9` → `v1.0`).
+- Manter a exibição da versão apenas no menu inicial, ao lado do título `ROGUELIKE` (`src/components/MainMenu.tsx`).
 - Alterações apenas em arquivos de regras/configuração do agente (como este `AGENTS.md`) não alteram a versão do jogo.
 
 ## 4. Testes Obrigatórios, Cloud Run, Commit e Push na `main`

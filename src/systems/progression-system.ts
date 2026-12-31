@@ -15,6 +15,8 @@ import {
     UserProfileDoc,
     changeAccountNickname,
     changeAccountPassword,
+    fetchLeaderboard,
+    flushCloudSave,
     loginWithNickname,
     logoutCloudAccount,
     registerWithNickname,
@@ -486,6 +488,7 @@ export function applyAuthenticatedProfile(profile: UserProfileDoc): void {
     gameStore.accountState.nickname = profile.nickname;
     gameStore.accountState.nickKey = profile.nickKey;
     gameStore.accountState.loginAlias = profile.loginAlias;
+    gameStore.accountState.countryCode = profile.countryCode;
     gameStore.accountState.error = '';
     applySaveData(profile.saveData);
     writeLocalSave(profile.uid, gameStore.saveData);
@@ -503,15 +506,45 @@ export function applySignedOutState(errorMsg = ''): void {
     gameStore.accountState.nickname = '';
     gameStore.accountState.nickKey = '';
     gameStore.accountState.loginAlias = '';
+    gameStore.accountState.countryCode = 'UN';
     gameStore.accountState.error = errorMsg;
     gameStore.runState = null;
     gameStore.drawerOpen = false;
+    gameStore.rankingOpen = false;
+    gameStore.leaderboardEntries = [];
+    gameStore.leaderboardError = '';
     gameStore.accountModal = null;
     gameStore.resetAccountOpen = false;
     applySaveData(defaultSave);
     gameStore.currentScreen = 'auth';
     MusicEngine.setTheme('menu');
     notifyStore();
+}
+
+export async function refreshRanking(): Promise<void> {
+    if (!gameStore.accountState.loggedIn) return;
+    gameStore.leaderboardLoading = true;
+    gameStore.leaderboardError = '';
+    notifyStore();
+    await flushCloudSave(true);
+    const res = await fetchLeaderboard();
+    gameStore.leaderboardLoading = false;
+    if (!res.ok) {
+        gameStore.leaderboardError =
+            res.error || 'Erro ao carregar o ranque.';
+    } else {
+        gameStore.leaderboardEntries = res.entries;
+        gameStore.leaderboardError = '';
+    }
+    notifyStore();
+}
+
+export async function openRankingModal(): Promise<void> {
+    if (!gameStore.accountState.loggedIn) return;
+    SoundFX.click();
+    gameStore.rankingOpen = true;
+    notifyStore();
+    await refreshRanking();
 }
 
 export async function submitAuthForm(
@@ -562,6 +595,7 @@ export async function submitChangeNickname(
     const res = await changeAccountNickname(
         newNickname,
         gameStore.accountState.nickname,
+        gameStore.accountState.countryCode,
         gameStore.accountState.loggedIn
     );
     if (!res.ok) {
@@ -610,7 +644,11 @@ export async function submitResetAccount(
             error: 'Digite exatamente DELETAR para confirmar.'
         };
     }
-    const res = await resetCloudAccountProgress(gameStore.accountState.loggedIn);
+    const res = await resetCloudAccountProgress(
+        gameStore.accountState.loggedIn,
+        gameStore.accountState.nickname,
+        gameStore.accountState.countryCode
+    );
     if (!res.ok || !res.cleanSave) {
         SoundFX.error();
         return {

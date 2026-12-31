@@ -10,20 +10,30 @@ import {
     updatePassword
 } from 'firebase/auth';
 import {
+    collection,
     doc,
     getDoc,
+    getDocs,
+    limit,
+    query,
     runTransaction,
     serverTimestamp,
-    updateDoc
+    writeBatch
 } from 'firebase/firestore';
+import {
+    detectAccountCountryCode,
+    normalizeCountryCode
+} from '@/lib/country';
 import { auth, db } from '@/lib/firebase-client';
 import { defaultSave, sanitizeSaveData } from '@/state/save-utils';
-import { SaveData } from '@/types/game';
+import { LeaderboardEntry, SaveData } from '@/types/game';
 
 const NICK_REGEX = /^[a-zA-Z0-9_.-]{3,20}$/;
 
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingSaveSnapshot: SaveData | null = null;
+let pendingNickname = '';
+let pendingCountryCode = 'UN';
 let isRegistering = false;
 
 export interface UserProfileDoc {
@@ -31,6 +41,7 @@ export interface UserProfileDoc {
     nickname: string;
     nickKey: string;
     loginAlias: string;
+    countryCode: string;
     saveData: SaveData;
 }
 
@@ -135,6 +146,22 @@ function mapAuthError(err: unknown): string {
     return 'Não foi possível completar a operação. Tente novamente.';
 }
 
+function buildLeaderboardPayload(
+    nickname: string,
+    countryCode: string,
+    save: SaveData
+) {
+    return {
+        nickname,
+        countryCode: normalizeCountryCode(countryCode),
+        bestFloor: save.bestFloor,
+        victories: save.victories,
+        fragments: save.fragments,
+        totalRuns: save.totalRuns,
+        updatedAt: serverTimestamp()
+    };
+}
+
 export async function flushCloudSave(isLoggedIn: boolean): Promise<void> {
     if (syncTimer) {
         clearTimeout(syncTimer);
@@ -143,13 +170,23 @@ export async function flushCloudSave(isLoggedIn: boolean): Promise<void> {
     const user = auth.currentUser;
     if (!user || !isLoggedIn || !pendingSaveSnapshot) return;
     const payload = sanitizeSaveData(pendingSaveSnapshot);
+    const nick = pendingNickname;
+    const country = normalizeCountryCode(pendingCountryCode);
     pendingSaveSnapshot = null;
     const userPath = `users/${user.uid}`;
     try {
-        await updateDoc(doc(db, 'users', user.uid), {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'users', user.uid), {
             saveData: payload,
             updatedAt: serverTimestamp()
         });
+        if (nick) {
+            batch.set(
+                doc(db, 'leaderboard', user.uid),
+                buildLeaderboardPayload(nick, country, payload)
+            );
+        }
+        await batch.commit();
     } catch (err) {
         handleFirestoreError(err, 'update', userPath);
     }
@@ -158,10 +195,14 @@ export async function flushCloudSave(isLoggedIn: boolean): Promise<void> {
 export function scheduleCloudSync(
     data: SaveData,
     isLoggedIn: boolean,
+    nickname: string,
+    countryCode: string,
     immediate = false
 ): void {
     if (!isLoggedIn || !auth.currentUser) return;
     pendingSaveSnapshot = sanitizeSaveData(data);
+    pendingNickname = nickname;
+    pendingCountryCode = normalizeCountryCode(countryCode);
     if (syncTimer) {
         clearTimeout(syncTimer);
         syncTimer = null;
@@ -181,12 +222,54 @@ export async function loadUserProfile(user: User): Promise<UserProfileDoc | null
         const snap = await getDoc(doc(db, 'users', user.uid));
         if (!snap.exists()) return null;
         const data = snap.data();
+        const cleanSave = sanitizeSaveData(data.saveData);
+        const nickname = String(data.nickname || '');
+        const existingCountry =
+            typeof data.countryCode === 'string' &&
+            /^[A-Z]{2}$/.test(data.countryCode)
+                ? data.countryCode
+                : null;
+        const resolvedCountry =
+            existingCountry || (await detectAccountCountryCode());
+
+        if (!existingCountry) {
+            try {
+                const batch = writeBatch(db);
+                batch.update(doc(db, 'users', user.uid), {
+                    countryCode: resolvedCountry,
+                    updatedAt: serverTimestamp()
+                });
+                batch.set(
+                    doc(db, 'leaderboard', user.uid),
+                    buildLeaderboardPayload(nickname, resolvedCountry, cleanSave)
+                );
+                await batch.commit();
+            } catch (syncErr) {
+                handleFirestoreError(syncErr, 'update', `leaderboard/${user.uid}`);
+            }
+        } else {
+            try {
+                const lbSnap = await getDoc(doc(db, 'leaderboard', user.uid));
+                if (!lbSnap.exists()) {
+                    const batch = writeBatch(db);
+                    batch.set(
+                        doc(db, 'leaderboard', user.uid),
+                        buildLeaderboardPayload(nickname, resolvedCountry, cleanSave)
+                    );
+                    await batch.commit();
+                }
+            } catch (syncErr) {
+                handleFirestoreError(syncErr, 'write', `leaderboard/${user.uid}`);
+            }
+        }
+
         return {
             uid: String(data.uid || user.uid),
-            nickname: String(data.nickname || ''),
+            nickname,
             nickKey: String(data.nickKey || ''),
             loginAlias: String(data.loginAlias || user.email || ''),
-            saveData: sanitizeSaveData(data.saveData)
+            countryCode: resolvedCountry,
+            saveData: cleanSave
         };
     } catch (err) {
         handleFirestoreError(err, 'get', userPath);
@@ -222,6 +305,7 @@ export async function registerWithNickname(
         return { ok: false, error: 'Erro ao verificar disponibilidade do nickname.' };
     }
 
+    const countryCode = await detectAccountCountryCode();
     const loginAlias = generateLoginAlias();
     const freshSave = sanitizeSaveData(defaultSave);
     isRegistering = true;
@@ -233,6 +317,7 @@ export async function registerWithNickname(
         const uid = createdUser.uid;
         const userRef = doc(db, 'users', uid);
         const nickRef = doc(db, 'nicknames', check.nickKey);
+        const lbRef = doc(db, 'leaderboard', uid);
 
         await runTransaction(db, async tx => {
             const nickSnap = await tx.get(nickRef);
@@ -249,10 +334,15 @@ export async function registerWithNickname(
                 nickname: check.nickname,
                 nickKey: check.nickKey,
                 loginAlias,
+                countryCode,
                 saveData: freshSave,
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp()
             });
+            tx.set(
+                lbRef,
+                buildLeaderboardPayload(check.nickname, countryCode, freshSave)
+            );
         });
 
         return {
@@ -263,6 +353,7 @@ export async function registerWithNickname(
                 nickname: check.nickname,
                 nickKey: check.nickKey,
                 loginAlias,
+                countryCode,
                 saveData: freshSave
             }
         };
@@ -319,6 +410,7 @@ export async function loginWithNickname(
 export async function changeAccountNickname(
     rawNewNick: string,
     currentNickname: string,
+    currentCountryCode: string,
     isLoggedIn: boolean
 ): Promise<ServiceResult> {
     const user = auth.currentUser;
@@ -334,6 +426,7 @@ export async function changeAccountNickname(
     await flushCloudSave(isLoggedIn);
     const userRef = doc(db, 'users', user.uid);
     const newNickRef = doc(db, 'nicknames', check.nickKey);
+    const lbRef = doc(db, 'leaderboard', user.uid);
 
     try {
         await runTransaction(db, async tx => {
@@ -343,6 +436,10 @@ export async function changeAccountNickname(
             }
             const userData = userSnap.data();
             const oldNickKey = String(userData.nickKey);
+            const cleanSave = sanitizeSaveData(userData.saveData);
+            const country = normalizeCountryCode(
+                userData.countryCode || currentCountryCode
+            );
 
             if (check.nickKey === oldNickKey) {
                 const sameRef = doc(db, 'nicknames', oldNickKey);
@@ -372,6 +469,11 @@ export async function changeAccountNickname(
                     updatedAt: serverTimestamp()
                 });
             }
+
+            tx.set(
+                lbRef,
+                buildLeaderboardPayload(check.nickname, country, cleanSave)
+            );
         });
 
         return { ok: true, nickname: check.nickname };
@@ -427,7 +529,9 @@ export async function changeAccountPassword(
 }
 
 export async function resetCloudAccountProgress(
-    isLoggedIn: boolean
+    isLoggedIn: boolean,
+    nickname: string,
+    countryCode: string
 ): Promise<{ ok: boolean; error?: string; cleanSave?: SaveData }> {
     const user = auth.currentUser;
     if (!user || !isLoggedIn) {
@@ -442,16 +546,72 @@ export async function resetCloudAccountProgress(
     const cleanSave = sanitizeSaveData(defaultSave);
     const userPath = `users/${user.uid}`;
     try {
-        await updateDoc(doc(db, 'users', user.uid), {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'users', user.uid), {
             saveData: cleanSave,
             updatedAt: serverTimestamp()
         });
+        if (nickname) {
+            batch.set(
+                doc(db, 'leaderboard', user.uid),
+                buildLeaderboardPayload(nickname, countryCode, cleanSave)
+            );
+        }
+        await batch.commit();
         return { ok: true, cleanSave };
     } catch (err) {
         handleFirestoreError(err, 'update', userPath);
         return {
             ok: false,
             error: 'Erro ao resetar o progresso na nuvem. Tente novamente.'
+        };
+    }
+}
+
+export async function fetchLeaderboard(): Promise<{
+    ok: boolean;
+    entries: LeaderboardEntry[];
+    error?: string;
+}> {
+    if (!auth.currentUser) {
+        return {
+            ok: false,
+            entries: [],
+            error: 'Você precisa estar conectado para ver o ranque.'
+        };
+    }
+    try {
+        const q = query(collection(db, 'leaderboard'), limit(100));
+        const snap = await getDocs(q);
+        const list: LeaderboardEntry[] = [];
+        snap.forEach(docSnap => {
+            const d = docSnap.data();
+            list.push({
+                id: docSnap.id,
+                nickname: String(d.nickname || 'Jogador'),
+                countryCode: normalizeCountryCode(d.countryCode),
+                bestFloor: Math.max(0, Math.floor(Number(d.bestFloor) || 0)),
+                victories: Math.max(0, Math.floor(Number(d.victories) || 0)),
+                fragments: Math.max(0, Math.floor(Number(d.fragments) || 0)),
+                totalRuns: Math.max(0, Math.floor(Number(d.totalRuns) || 0))
+            });
+        });
+
+        list.sort((a, b) => {
+            if (b.bestFloor !== a.bestFloor) return b.bestFloor - a.bestFloor;
+            if (b.victories !== a.victories) return b.victories - a.victories;
+            if (b.fragments !== a.fragments) return b.fragments - a.fragments;
+            if (b.totalRuns !== a.totalRuns) return b.totalRuns - a.totalRuns;
+            return a.nickname.localeCompare(b.nickname, 'pt-BR');
+        });
+
+        return { ok: true, entries: list };
+    } catch (err) {
+        handleFirestoreError(err, 'list', 'leaderboard');
+        return {
+            ok: false,
+            entries: [],
+            error: 'Não foi possível carregar o ranque agora. Tente novamente.'
         };
     }
 }

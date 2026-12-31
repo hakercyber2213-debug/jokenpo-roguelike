@@ -2,11 +2,11 @@
 
 import AudioButton from '@/components/AudioButton';
 import { GAME_VERSION } from '@/config/version';
-import { goToScreen } from '@/systems/progression-system';
 import {
-    setAccountDrawerOpen,
-    setResetAccountModalOpen
-} from '@/systems/store';
+    goToScreen,
+    openRankingModal
+} from '@/systems/progression-system';
+import { setAccountDrawerOpen } from '@/systems/store';
 import { SaveData } from '@/types/game';
 
 interface MainMenuProps {
@@ -17,27 +17,39 @@ interface MainMenuProps {
 export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
     return (
         <div className="w-full max-w-xl mx-auto animate-fade-in py-4">
-            <div className="flex items-center justify-between mb-6 px-1">
-                <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2 mb-6 px-1">
+                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                     <button
                         id="menu-drawer-btn"
                         type="button"
                         onClick={() => setAccountDrawerOpen(true)}
                         title="Menu da Conta"
                         aria-label="Abrir menu da conta"
-                        className="btn-arcade w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-purple-500/40 text-slate-100 flex flex-col items-center justify-center gap-1.5 shadow"
+                        className="btn-arcade w-10 h-10 shrink-0 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-purple-500/40 text-slate-100 flex flex-col items-center justify-center gap-1.5 shadow"
                     >
                         <span className="w-4 h-0.5 bg-purple-300 rounded-full block" />
                         <span className="w-4 h-0.5 bg-purple-300 rounded-full block" />
                         <span className="w-4 h-0.5 bg-purple-300 rounded-full block" />
                     </button>
-                    <div className="flex items-center gap-2 bg-panel/90 border border-purple-500/30 px-3.5 py-1.5 rounded-full shadow-lg">
-                        <span className="text-lg">💎</span>
-                        <span className="font-bold text-purple-300 text-sm">
+                    <div className="flex items-center gap-1.5 sm:gap-2 bg-panel/90 border border-purple-500/30 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-lg">
+                        <span className="text-base sm:text-lg">💎</span>
+                        <span className="font-bold text-purple-300 text-xs sm:text-sm">
                             {saveData.fragments}
                         </span>
-                        <span className="text-xs text-slate-400">Fragmentos</span>
+                        <span className="text-[11px] sm:text-xs text-slate-400 hidden xs:inline sm:inline">
+                            Fragmentos
+                        </span>
                     </div>
+                    <button
+                        id="menu-ranking-btn"
+                        type="button"
+                        onClick={() => void openRankingModal()}
+                        title="Abrir Ranque dos Jogadores"
+                        className="btn-arcade flex items-center gap-1.5 bg-panel/90 hover:bg-slate-800 border border-amber-500/40 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-lg text-amber-300 font-bold text-xs sm:text-sm shrink-0"
+                    >
+                        <span className="text-sm sm:text-base">🏆</span>
+                        <span>Ranque</span>
+                    </button>
                 </div>
                 <AudioButton muted={saveData.muted} audioOpen={audioOpen} />
             </div>
@@ -58,8 +70,21 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                     </span>
                 </div>
 
-                <h1 className="font-display text-3xl sm:text-5xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-purple-300 to-cyan-300 mb-1">
-                    JOKENPÔ ROGUELIKE
+                <h1 className="font-display text-3xl sm:text-5xl font-black tracking-tight mb-1 leading-tight">
+                    <span className="block text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-purple-300 to-cyan-300">
+                        JOKENPÔ
+                    </span>
+                    <span className="inline-flex items-baseline justify-center gap-1.5">
+                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-purple-300 to-cyan-300">
+                            ROGUELIKE
+                        </span>
+                        <span
+                            id="game-version-badge"
+                            className="font-sans text-[11px] sm:text-xs font-bold tracking-normal text-slate-400"
+                        >
+                            {GAME_VERSION}
+                        </span>
+                    </span>
                 </h1>
                 <p className="font-display text-xs sm:text-sm tracking-widest text-slate-400 uppercase mb-6">
                     A Torre dos Bosses
@@ -95,7 +120,7 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 mb-5">
+            <div className="grid grid-cols-3 gap-2.5 mb-2">
                 <div className="bg-panel/80 border border-slate-800 rounded-2xl p-3 text-center">
                     <div className="text-[11px] text-slate-400">Melhor Andar</div>
                     <div className="text-sm font-bold text-cyan-300">
@@ -114,20 +139,6 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                         {saveData.victories}
                     </div>
                 </div>
-            </div>
-
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center px-1">
-                <span className="text-xs text-slate-500 text-left">
-                    {GAME_VERSION}
-                </span>
-                <button
-                    type="button"
-                    onClick={() => setResetAccountModalOpen(true)}
-                    className="text-xs text-slate-500 hover:text-rose-400 underline"
-                >
-                    Resetar progresso salvo
-                </button>
-                <span />
             </div>
         </div>
     );

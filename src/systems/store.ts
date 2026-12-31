@@ -19,6 +19,7 @@ import {
     CardInstance,
     CardVfxState,
     FloatingTextItem,
+    LeaderboardEntry,
     MoveKey,
     PieceChoiceConfig,
     RelicDef,
@@ -49,6 +50,10 @@ export interface GameSnapshot {
     relicsOpen: boolean;
     talkOpen: boolean;
     skillInfoOpen: boolean;
+    rankingOpen: boolean;
+    leaderboardLoading: boolean;
+    leaderboardError: string;
+    leaderboardEntries: LeaderboardEntry[];
     blacksmithOpen: boolean;
     blacksmithTab: 'cards' | 'relics';
     discardCardOpen: boolean;
@@ -83,6 +88,7 @@ export const gameStore: GameSnapshot = {
         nickname: '',
         nickKey: '',
         loginAlias: '',
+        countryCode: 'UN',
         authTab: 'login',
         busy: false,
         error: ''
@@ -92,6 +98,10 @@ export const gameStore: GameSnapshot = {
     relicsOpen: false,
     talkOpen: false,
     skillInfoOpen: false,
+    rankingOpen: false,
+    leaderboardLoading: false,
+    leaderboardError: '',
+    leaderboardEntries: [],
     blacksmithOpen: false,
     blacksmithTab: 'cards',
     discardCardOpen: false,
@@ -122,6 +132,7 @@ export function notifyStore(): void {
             upgrades: { ...gameStore.saveData.upgrades }
         },
         accountState: { ...gameStore.accountState },
+        leaderboardEntries: [...gameStore.leaderboardEntries],
         runState: gameStore.runState
             ? {
                   ...gameStore.runState,
@@ -172,7 +183,13 @@ export function persistSave(immediate = false): void {
     gameStore.saveData = sanitizeSaveData(gameStore.saveData);
     writeLocalSave(gameStore.accountState.uid, gameStore.saveData);
     if (gameStore.accountState.loggedIn) {
-        scheduleCloudSync(gameStore.saveData, true, immediate);
+        scheduleCloudSync(
+            gameStore.saveData,
+            true,
+            gameStore.accountState.nickname,
+            gameStore.accountState.countryCode,
+            immediate
+        );
     }
 }
 
@@ -459,6 +476,12 @@ export function setSkillInfoModalOpen(open: boolean): void {
     if (open && !gameStore.runState) return;
     if (open) SoundFX.click();
     gameStore.skillInfoOpen = open;
+    notifyStore();
+}
+
+export function setRankingModalOpen(open: boolean): void {
+    if (open) SoundFX.click();
+    gameStore.rankingOpen = open;
     notifyStore();
 }
 

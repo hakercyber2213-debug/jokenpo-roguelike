@@ -183,9 +183,20 @@ export interface AccountState {
     nickname: string;
     nickKey: string;
     loginAlias: string;
+    countryCode: string;
     authTab: 'login' | 'register';
     busy: boolean;
     error: string;
+}
+
+export interface LeaderboardEntry {
+    id: string;
+    nickname: string;
+    countryCode: string;
+    bestFloor: number;
+    victories: number;
+    fragments: number;
+    totalRuns: number;
 }
 
 export type PieceCounts = Record<MoveKey, number>;

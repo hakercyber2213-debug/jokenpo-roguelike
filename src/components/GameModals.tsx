@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { MusicEngine } from '@/audio/music-engine';
 import { MOVES, MOVE_LIST, RARITY_STYLES } from '@/data/moves';
+import { countryCodeToFlag } from '@/lib/country';
 import {
     getCardDesc,
     getCardForgeCost,
@@ -16,6 +17,7 @@ import {
     forgeCard,
     forgeRelic,
     handleLogoutAccount,
+    refreshRanking,
     submitChangeNickname,
     submitChangePassword,
     submitResetAccount
@@ -34,6 +36,7 @@ import {
     setBlacksmithTab,
     setDeckModalOpen,
     setMusicVolume,
+    setRankingModalOpen,
     setRelicsModalOpen,
     setResetAccountModalOpen,
     setSfxVolume,
@@ -56,6 +59,10 @@ export default function GameModals({ state }: GameModalsProps) {
         relicsOpen,
         talkOpen,
         skillInfoOpen,
+        rankingOpen,
+        leaderboardLoading,
+        leaderboardError,
+        leaderboardEntries,
         blacksmithOpen,
         blacksmithTab,
         discardCardOpen,
@@ -820,6 +827,164 @@ export default function GameModals({ state }: GameModalsProps) {
                             >
                                 Entendi
                             </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {rankingOpen && accountState.loggedIn && (
+                <div
+                    id="ranking-modal"
+                    className="fixed inset-0 z-[54] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-2 sm:p-4"
+                    onClick={() => setRankingModalOpen(false)}
+                >
+                    <div
+                        className="bg-panel border-2 border-amber-500/50 rounded-3xl w-full max-w-2xl max-h-[86vh] flex flex-col shadow-2xl glow-gold animate-pop-in overflow-hidden"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-800 bg-gradient-to-r from-amber-950/60 via-slate-900 to-purple-950/60">
+                            <div className="min-w-0">
+                                <h3 className="font-display font-bold text-base sm:text-lg text-amber-300 flex items-center gap-2">
+                                    <span>🏆</span>
+                                    <span>Ranque da Torre</span>
+                                </h3>
+                                <p className="text-[10px] sm:text-[11px] text-slate-400">
+                                    Desempate: Melhor Andar › Vitórias › Fragmentos › Runs
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => void refreshRanking()}
+                                    disabled={leaderboardLoading}
+                                    title="Atualizar Ranque"
+                                    className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 text-xs font-bold"
+                                >
+                                    🔄
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setRankingModalOpen(false)}
+                                    className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="p-3 sm:p-4 overflow-y-auto space-y-2">
+                            {leaderboardLoading ? (
+                                <div className="text-center py-10 text-slate-300 text-sm">
+                                    Carregando classificação da Torre...
+                                </div>
+                            ) : leaderboardError ? (
+                                <div
+                                    role="alert"
+                                    className="px-4 py-3 rounded-2xl bg-rose-950/80 border border-rose-500/60 text-rose-200 text-xs font-semibold text-center"
+                                >
+                                    ⚠️ {leaderboardError}
+                                </div>
+                            ) : leaderboardEntries.length === 0 ? (
+                                <div className="text-center py-10 text-slate-400 text-sm">
+                                    Nenhum jogador registrado no ranque ainda.
+                                </div>
+                            ) : (
+                                leaderboardEntries.map((entry, idx) => {
+                                    const rank = idx + 1;
+                                    const isMe = entry.id === accountState.uid;
+                                    const flag = countryCodeToFlag(entry.countryCode);
+                                    const rankBadge =
+                                        rank === 1
+                                            ? 'bg-amber-400/25 border-amber-400 text-amber-200'
+                                            : rank === 2
+                                              ? 'bg-slate-300/20 border-slate-300 text-slate-100'
+                                              : rank === 3
+                                                ? 'bg-orange-500/20 border-orange-400 text-orange-200'
+                                                : 'bg-slate-800/90 border-slate-700 text-slate-300';
+                                    const rankText =
+                                        rank === 1
+                                            ? '🥇'
+                                            : rank === 2
+                                              ? '🥈'
+                                              : rank === 3
+                                                ? '🥉'
+                                                : `#${rank}`;
+
+                                    return (
+                                        <div
+                                            key={entry.id}
+                                            className={`rounded-2xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                                                isMe
+                                                    ? 'bg-purple-950/45 border-purple-400/70'
+                                                    : 'bg-slate-900/85 border-slate-800'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <span
+                                                    className={`w-9 h-9 rounded-xl border flex items-center justify-center text-xs font-black shrink-0 ${rankBadge}`}
+                                                >
+                                                    {rankText}
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <span
+                                                            className="text-base shrink-0"
+                                                            title={`País: ${entry.countryCode}`}
+                                                        >
+                                                            {flag}
+                                                        </span>
+                                                        <span className="font-bold text-sm text-white truncate">
+                                                            {entry.nickname}
+                                                        </span>
+                                                        {isMe && (
+                                                            <span className="px-1.5 py-0.5 rounded-md bg-purple-500/30 border border-purple-400/60 text-[10px] font-extrabold text-purple-200 shrink-0">
+                                                                Você
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-4 gap-1.5 text-center sm:min-w-[290px]">
+                                                <div className="bg-slate-950/75 border border-slate-800 rounded-xl px-2 py-1">
+                                                    <div className="text-[9px] text-slate-400">
+                                                        Andar
+                                                    </div>
+                                                    <div className="text-xs font-extrabold text-cyan-300">
+                                                        {entry.bestFloor > 0
+                                                            ? entry.bestFloor
+                                                            : '—'}
+                                                    </div>
+                                                </div>
+                                                <div className="bg-slate-950/75 border border-slate-800 rounded-xl px-2 py-1">
+                                                    <div className="text-[9px] text-slate-400">
+                                                        Runs
+                                                    </div>
+                                                    <div className="text-xs font-extrabold text-white">
+                                                        {entry.totalRuns}
+                                                    </div>
+                                                </div>
+                                                <div className="bg-slate-950/75 border border-slate-800 rounded-xl px-2 py-1">
+                                                    <div className="text-[9px] text-slate-400">
+                                                        Vitórias
+                                                    </div>
+                                                    <div className="text-xs font-extrabold text-amber-300">
+                                                        {entry.victories}
+                                                    </div>
+                                                </div>
+                                                <div className="bg-slate-950/75 border border-slate-800 rounded-xl px-2 py-1">
+                                                    <div className="text-[9px] text-slate-400">
+                                                        💎
+                                                    </div>
+                                                    <div className="text-xs font-extrabold text-purple-300">
+                                                        {entry.fragments}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })
+                            )}
                         </div>
                     </div>
                 </div>
