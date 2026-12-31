@@ -1,0 +1,83 @@
+name: CI & Cloud Run Deploy
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify-and-build:
+    name: Verificar Código, Tipagem e Build Next.js
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Validar regras do projeto (zero comentários e integridade)
+        run: npm run verify
+
+      - name: Validar TypeScript
+        run: npm run typecheck
+
+      - name: Compilar aplicação Next.js
+        run: npm run build
+
+  deploy-cloud-run:
+    name: Publicar no Google Cloud Run
+    needs: verify-and-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_WIF_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependências e gerar build
+        run: |
+          npm ci
+          npm run build
+          npm prune --omit=dev
+
+      - name: Autenticar no Google Cloud via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Configurar Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Implantar serviço no Google Cloud Run
+        run: |
+          gcloud run deploy jokenpo-roguelike \
+            --project="${{ vars.GCP_PROJECT_ID || 'lunar-scarab-v3zd3' }}" \
+            --region="${{ vars.GCP_REGION || 'us-west2' }}" \
+            --source=. \
+            --no-build \
+            --base-image=nodejs22 \
+            --allow-unauthenticated \
+            --max-instances=1 \
+            --no-cpu-boost \
+            --quiet
