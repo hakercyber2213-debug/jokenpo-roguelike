@@ -226,13 +226,14 @@ export async function loadUserProfile(user: User): Promise<UserProfileDoc | null
         const nickname = String(data.nickname || '');
         const existingCountry =
             typeof data.countryCode === 'string' &&
-            /^[A-Z]{2}$/.test(data.countryCode)
+            /^[A-Z]{2}$/.test(data.countryCode) &&
+            data.countryCode !== 'UN'
                 ? data.countryCode
                 : null;
         const resolvedCountry =
             existingCountry || (await detectAccountCountryCode());
 
-        if (!existingCountry) {
+        if (!existingCountry && resolvedCountry !== data.countryCode) {
             try {
                 const batch = writeBatch(db);
                 batch.update(doc(db, 'users', user.uid), {

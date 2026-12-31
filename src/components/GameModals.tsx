@@ -848,9 +848,6 @@ export default function GameModals({ state }: GameModalsProps) {
                                     <span>🏆</span>
                                     <span>Ranque da Torre</span>
                                 </h3>
-                                <p className="text-[10px] sm:text-[11px] text-slate-400">
-                                    Desempate: Melhor Andar › Vitórias › Fragmentos › Runs
-                                </p>
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                                 <button

@@ -17,7 +17,7 @@ interface MainMenuProps {
 export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
     return (
         <div className="w-full max-w-xl mx-auto animate-fade-in py-4">
-            <div className="flex items-center justify-between gap-2 mb-6 px-1">
+            <div className="flex items-center justify-between gap-1.5 sm:gap-2 mb-6 px-0.5 sm:px-1">
                 <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                     <button
                         id="menu-drawer-btn"
@@ -31,27 +31,27 @@ export default function MainMenu({ saveData, audioOpen }: MainMenuProps) {
                         <span className="w-4 h-0.5 bg-purple-300 rounded-full block" />
                         <span className="w-4 h-0.5 bg-purple-300 rounded-full block" />
                     </button>
-                    <div className="flex items-center gap-1.5 sm:gap-2 bg-panel/90 border border-purple-500/30 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-lg">
+                    <div className="flex items-center gap-1.5 sm:gap-2 bg-panel/90 border border-purple-500/30 px-3 sm:px-3.5 py-1.5 rounded-full shadow-lg whitespace-nowrap shrink-0">
                         <span className="text-base sm:text-lg">💎</span>
-                        <span className="font-bold text-purple-300 text-xs sm:text-sm">
+                        <span className="font-bold text-purple-300 text-sm">
                             {saveData.fragments}
                         </span>
-                        <span className="text-[11px] sm:text-xs text-slate-400 hidden xs:inline sm:inline">
-                            Fragmentos
-                        </span>
+                        <span className="text-xs text-slate-400">Fragmentos</span>
                     </div>
                     <button
                         id="menu-ranking-btn"
                         type="button"
                         onClick={() => void openRankingModal()}
                         title="Abrir Ranque dos Jogadores"
-                        className="btn-arcade flex items-center gap-1.5 bg-panel/90 hover:bg-slate-800 border border-amber-500/40 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-lg text-amber-300 font-bold text-xs sm:text-sm shrink-0"
+                        className="btn-arcade flex items-center gap-1 sm:gap-1.5 bg-panel/90 hover:bg-slate-800 border border-amber-500/40 px-2.5 sm:px-3.5 py-1.5 rounded-full shadow-lg text-amber-300 font-bold text-xs sm:text-sm whitespace-nowrap shrink-0"
                     >
                         <span className="text-sm sm:text-base">🏆</span>
                         <span>Ranque</span>
                     </button>
                 </div>
-                <AudioButton muted={saveData.muted} audioOpen={audioOpen} />
+                <div className="shrink-0">
+                    <AudioButton muted={saveData.muted} audioOpen={audioOpen} />
+                </div>
             </div>
 
             <div className="bg-panel/90 border border-slate-800/90 rounded-3xl p-6 sm:p-8 text-center shadow-2xl glow-purple mb-4 relative overflow-hidden">
