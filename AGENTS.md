@@ -12,8 +12,8 @@ Estas regras se aplicam permanentemente a todas as conversas e alterações nest
 - **Nunca colocar comentários no código do jogo** (`.ts`, `.tsx`, `.js`, `.mjs`, `.css`, `.html` — sem `//`, `/* */`, `{/* */}` ou `<!-- -->`).
 - Não alterar funcionalidades ou lógicas existentes do jogo sem solicitação ou aprovação explícita do usuário; caso identifique algo fora do escopo pedido, perguntar antes de modificar.
 
-## 3. Versionamento Automático (`+0.1`)
-- A cada alteração no **código do jogo** (`.ts`, `.tsx`, `.js`, `.mjs`, `.css`, `.html`), incrementar `GAME_VERSION` em `src/config/version.ts` em **`+0.1`** com uma casa decimal (ex.: `v0.7` → `v0.8`, `v0.9` → `v1.0`).
+## 3. Versionamento Automático (`v0.X`)
+- A cada alteração no **código do jogo** (`.ts`, `.tsx`, `.js`, `.mjs`, `.css`, `.html`), incrementar o número menor de `GAME_VERSION` em `src/config/version.ts` em **`+1`** (ex.: `v0.8` → `v0.9`, `v0.9` → `v0.10`, `v0.10` → `v0.11`), mantendo o prefixo `v0.` até o usuário solicitar mudança de versão principal.
 - Manter a exibição da versão apenas no menu inicial, ao lado do título `ROGUELIKE` (`src/components/MainMenu.tsx`).
 - Alterações apenas em arquivos de regras/configuração do agente (como este `AGENTS.md`) não alteram a versão do jogo.
 
